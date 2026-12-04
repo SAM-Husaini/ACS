@@ -38,14 +38,14 @@ Sent from the President's office WhatsApp, the verified number of the AiSensy pr
 | Template | Category | Status (4 Dec, evening) | Script property for its API campaign |
 |---|---|---|---|
 | `acs_survey_invite_community` | Marketing | Approved | `WA_INVITE_SG` |
-| `acs_survey_invite_members` | Marketing | Rejected three times as "incorrect category"; rewording with the President | `WA_INVITE_ACS` |
+| `acs_survey_members_invite` | Marketing | Pending (resubmitted without the code sentence, President's decision 4 Dec) | `WA_INVITE_ACS` |
 | `acs_survey_code` | Authentication | Approved | `WA_OTP` |
 | `acs_survey_reminder` | Marketing | Approved | `WA_REMIND` |
 | `acs_survey_digest` | Utility | Pending | `WA_DIGEST` (to the President only) |
 
 Footer on the invitations and reminder: `ACS Gurgaon. Reply STOP to opt out`.
 
-**`acs_survey_invite_members`** ({{1}} first name, {{2}} video link, {{3}} personal link)
+**`acs_survey_members_invite`** ({{1}} first name, {{2}} video link, {{3}} personal link). An earlier version, which also said the link "works on your phone only, asks once for a code sent here on WhatsApp", was rejected three times by Meta as "incorrect category".
 
 > Assalamu Alaikum {{1}},
 >
@@ -53,7 +53,7 @@ Footer on the invitations and reminder: `ACS Gurgaon. Reply STOP to opt out`.
 >
 > Our Council's three-year term is ending, and before we hand over I would like to hear from you. Please first watch my short message: {{2}}
 >
-> Then answer the ACS Members survey on your personal link. It works on your phone only, asks once for a code sent here on WhatsApp, and takes about seven minutes: {{3}}
+> Then answer the ACS Members survey on your personal link. It takes about seven minutes: {{3}}
 >
 > The survey closes on Friday 11 December, and the findings go to the General Body Meeting on 13 December. JazakAllah Khair.
 
