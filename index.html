@@ -706,6 +706,7 @@ label.lab{display:block;font-size:11.5px;font-weight:700;letter-spacing:.14em;te
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .resume{position:absolute;inset:0;z-index:4;background:rgba(7,31,54,.72);display:flex;align-items:flex-end;padding:var(--s2) var(--s2) var(--bot)}
 .resume .box{background:var(--paper);color:var(--ink);border-radius:20px;padding:var(--s3);width:100%;display:flex;flex-direction:column;gap:var(--s2)}
+.otp #otpIn{font-size:24px;letter-spacing:.4em;text-align:center;font-variant-numeric:tabular-nums}.otp .otp-msg{min-height:1.3em;margin:0;font-size:14px;color:var(--ink-2)}.otp .otp-msg.bad{color:#9b2c2c}.otp .otp-num{white-space:nowrap}.otp-link{background:none;border:0;color:var(--navy);font:inherit;font-weight:600;min-height:44px;text-decoration:underline;text-underline-offset:3px}.otp-link:disabled{color:var(--ink-2);text-decoration:none}
 .resume h3{font-family:var(--display);font-weight:500;font-size:22px;line-height:1.2}
 .resume p{color:var(--ink-2);font-size:15px}
 @media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation-duration:.001s!important;animation-delay:0s!important;transition-duration:.001s!important} }
@@ -1050,7 +1051,7 @@ html,body,#shell,.screen{overscroll-behavior:none}
 (function(){
 "use strict";
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbyO9px4ywc6lywiLL4hT8Xd_Kj9EJD0Dcr_ik04jB4jEhj6-FV1D-y4BdX2hRE3Eftz/exec"; // Apps Script web-app URL goes here at launch. Empty = prototype mode.
-const CONFIG = { memberTotal: 0, summaryDate: "", closeAt: "2026-11-25T18:30:00Z", closeLabel: "25 November" }; // memberTotal: all ACS member families (0 = unknown); summaryDate: when members receive the summary; closeAt: midnight IST at the end of 25 November 2026
+const CONFIG = { memberTotal: 0, summaryDate: "", closeAt: "2026-12-20T18:30:00Z", closeLabel: "20 December" }; // memberTotal: all ACS member families (0 = unknown); summaryDate: when members receive the summary; closeAt: midnight IST at the end of 20 December 2026 (v51, tentative until the President confirms; keep equal to the CLOSE_AT script property)
 const PROTO = !ENDPOINT;
 let ADMIN=false; try{ if(/admin/i.test(location.hash)){ localStorage.setItem('acs_admin','1'); } if(/member/i.test(location.hash)){ localStorage.removeItem('acs_admin'); } ADMIN=localStorage.getItem('acs_admin')==='1'; }catch(e){}
 const CLOSED = !!CONFIG.closeAt && Date.now()>Date.parse(CONFIG.closeAt) && !ADMIN;
@@ -1382,17 +1383,46 @@ $('#qBack').addEventListener('click',()=>{ if(advancing){ clearTimeout(advancing
 })();
 function notice(title,text,btnLabel,onBtn){ document.querySelectorAll('.resume.ntc').forEach(x=>x.remove()); const box=document.createElement('div'); box.className='resume ntc'; box.innerHTML=`<div class="box"><h3>${title}</h3><p>${text}</p><button class="btn btn-navy" id="ntcOk">${btnLabel||'Close'}</button></div>`; $('#shell').appendChild(box); $('#ntcOk').addEventListener('click',()=>{ box.remove(); if(onBtn) onBtn(); }); return box; }
 let LINK='ok'; // ok | device | used | unknown: the server's verdict on this personal link, checked on every open
-async function checkLink(){ if(!ENDPOINT||ADMIN||!CODE) return; try{ const r=await fetch(ENDPOINT+'?action=open&code='+encodeURIComponent(CODE)+'&cid='+encodeURIComponent(CID)+'&g='+GROUP,{cache:'no-store'}); const d=await r.json(); if(!d||d.ok) return; LINK=d.error||'unknown';
+/* ---- v51 (4 Dec 2026): OTP on WhatsApp. The server sends a 6-digit code to the number held for this link; verifying gives this phone a session token, and the answer is accepted only with it. ---- */
+const SKEY='acs_sess_'+CODE; let SESS=''; try{ SESS=localStorage.getItem(SKEY)||''; }catch(e){}
+let OTPNEED=false, VERIFIED=false, MASKED='', NOPHONE=false;
+async function checkLink(){ if(!ENDPOINT||ADMIN||!CODE) return; try{ const r=await fetch(ENDPOINT+'?action=open&code='+encodeURIComponent(CODE)+'&cid='+encodeURIComponent(CID)+'&g='+GROUP+(SESS?'&sess='+encodeURIComponent(SESS):''),{cache:'no-store'}); const d=await r.json(); if(d&&d.ok){ if(d.otp){ OTPNEED=true; VERIFIED=!!d.verified; MASKED=d.masked||''; NOPHONE=!!d.nophone; if(!VERIFIED&&SESS){ SESS=''; try{ localStorage.removeItem(SKEY); }catch(e){} } } return; } if(!d) return; LINK=d.error||'unknown';
     if(LINK==='device') notice('This link is already in use on another phone.','Each personal link works on one phone only, so that every answer counts once. If this is your link, open it on the phone you first used. If you need a fresh link, message SAM Husaini.');
     else if(LINK==='used'){ if(!state.submitted) notice('This link has already been used.','An answer has already been sent from this link. JazakAllah Khair. If you believe this is a mistake, message SAM Husaini.'); }
     else if(LINK==='closed'){ /* handled by CLOSED */ }
     else notice('This link is not recognised.','Please open the personal link sent to you on WhatsApp, or message SAM Husaini for a fresh one.'); }catch(e){} }
-checkLink();
-function startSurvey(){ if(state.submitted){ show('done'); return; }
+const LINKP=checkLink();
+async function startSurvey(){ if(state.submitted){ show('done'); return; }
+  if(ENDPOINT&&CODE&&!ADMIN){ try{ await LINKP; }catch(e){} }
   if(CLOSED){ notice('This survey has closed.',`It closed on ${CONFIG.closeLabel}. JazakAllah Khair to everyone who answered. The results are open to all.`,'See the results',()=>openResults('welcome')); return; }
   if(NEEDCODE){ notice('This survey is by personal invitation.','Please open the link sent to you on WhatsApp. It works on your phone only and can be used once. You are welcome to read the pages here in the meantime.'); return; }
   if(LINK!=='ok'){ notice(LINK==='device'?'This link is already in use on another phone.':LINK==='used'?'This link has already been used.':'This link is not recognised.','Message SAM Husaini if you need a fresh link.'); return; }
+  if(OTPNEED&&!VERIFIED){ otpGate(()=>{ show('survey'); renderQ(state.idx||0,'fwd'); ping('start'); }); return; }
   show('survey'); renderQ(state.idx||0,'fwd'); ping('start'); }
+function otpErr(d){ const e=d&&d.error; if(d&&d.closed) return 'The survey has closed.';
+  return e==='wait'?'A code was sent a moment ago. Please wait a minute before asking again.':e==='limit'?'Too many codes have been sent for this link. Please message SAM Husaini.':e==='busy'?'Many people are verifying right now. Please try again in a few minutes.':e==='nophone'?'We do not have a WhatsApp number for this link. Please message SAM Husaini.':e==='used'?'An answer has already been sent from this link.':e==='otp'?('That code does not match.'+(d.left!=null?` ${d.left} ${d.left===1?'try':'tries'} left.`:'')):e==='expired'?'That code has expired. Ask for a new one below.':'We could not send the code just now. Please try again shortly, or message SAM Husaini.'; }
+async function otpPost(body){ const r=await fetch(ENDPOINT,{method:'POST',body:JSON.stringify(Object.assign({code:CODE,cid:CID},body))}); return r.json(); }
+function otpGate(onDone){ document.querySelectorAll('.resume.ntc').forEach(x=>x.remove());
+  if(NOPHONE){ notice('We need your WhatsApp number.','This personal link has no WhatsApp number on record, so we cannot send you the code that confirms it is you. Please message SAM Husaini.'); return; }
+  const box=document.createElement('div'); box.className='resume ntc otp'; box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); box.setAttribute('aria-labelledby','otpT');
+  box.innerHTML=`<div class="box"><h3 id="otpT">One quick check</h3><p>So that every answer counts once, we will send a 6-digit code on WhatsApp to your number${MASKED?` ending <b class="otp-num">${MASKED.slice(-5)}</b>`:''}.</p>
+    <div class="otp-step2" hidden><label class="lab" for="otpIn">The code from WhatsApp</label><input type="text" id="otpIn" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="6 digits" aria-describedby="otpMsg"></div>
+    <p class="otp-msg" id="otpMsg" role="status" aria-live="polite"></p>
+    <button class="btn btn-navy" id="otpGo">Send my code</button><button class="otp-link" id="otpAgain" type="button" hidden>Send a new code</button><button class="otp-link" id="otpLater" type="button">Not now</button></div>`;
+  $('#shell').appendChild(box);
+  const go=box.querySelector('#otpGo'), again=box.querySelector('#otpAgain'), msg=box.querySelector('#otpMsg'), inp=box.querySelector('#otpIn'), step2=box.querySelector('.otp-step2');
+  let sent=false, busy=false, timer=0;
+  const say=(t,bad)=>{ msg.textContent=t||''; msg.classList.toggle('bad',!!bad); };
+  const cool=(sec)=>{ clearInterval(timer); let n=sec; again.hidden=false; again.disabled=true; again.textContent=`Send a new code in ${n} s`; timer=setInterval(()=>{ n--; if(n<=0){ clearInterval(timer); again.disabled=false; again.textContent='Send a new code'; } else again.textContent=`Send a new code in ${n} s`; },1000); };
+  const send=async()=>{ if(busy) return; busy=true; go.disabled=true; say('Sending…'); try{ const d=await otpPost({action:'otp_send'}); if(d&&d.ok){ sent=true; step2.hidden=false; go.textContent='Confirm'; say('Sent. Open WhatsApp, copy the code and enter it here. It works for ten minutes.'); cool(d.cooldown||60); setTimeout(()=>inp.focus(),50); } else { say(otpErr(d),true); if(d&&d.error==='wait') cool(d.wait||60); if(d&&d.error==='used'){ LINK='used'; } } }catch(e){ say('No connection. Please check your internet and try again.',true); } busy=false; go.disabled=false; };
+  const verify=async()=>{ const v=(inp.value||'').replace(/\D/g,''); if(v.length!==6){ say('Please enter all 6 digits.',true); inp.focus(); return; } if(busy) return; busy=true; go.disabled=true; say('Checking…');
+    try{ const d=await otpPost({action:'otp_verify',otp:v}); if(d&&d.ok&&d.sess){ SESS=d.sess; VERIFIED=true; try{ localStorage.setItem(SKEY,SESS); }catch(e){} clearInterval(timer); box.remove(); toast('Thank you. You are confirmed.'); onDone&&onDone(); return; } say(otpErr(d),true); if(d&&d.error==='expired'){ inp.value=''; } }catch(e){ say('No connection. Please check your internet and try again.',true); } busy=false; go.disabled=false; };
+  go.addEventListener('click',()=>{ sent?verify():send(); });
+  again.addEventListener('click',()=>{ inp.value=''; send(); });
+  inp.addEventListener('input',()=>{ inp.value=inp.value.replace(/\D/g,'').slice(0,6); if(inp.value.length===6) verify(); });
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); verify(); } });
+  box.querySelector('#otpLater').addEventListener('click',()=>{ clearInterval(timer); box.remove(); });
+  setTimeout(()=>go.focus(),50); }
 
 async function sendPayload(payload){ const ac=('AbortController' in window)?new AbortController():null; const t=ac?setTimeout(()=>ac.abort(),15000):0; try{ const r=await fetch(ENDPOINT,{method:'POST',body:JSON.stringify(payload),signal:ac?ac.signal:undefined}); return await r.json(); } finally{ if(t) clearTimeout(t); } }
 function setReceipt(kind){ const el=$('#receipt'); if(!el) return; el.className='receipt rc-'+kind;
@@ -1400,9 +1430,9 @@ function setReceipt(kind){ const el=$('#receipt'); if(!el) return; el.className=
 async function retryPending(){ if(!ENDPOINT||!state.pending) return; try{ const res=await sendPayload(state.pending); if(res&&res.ok){ state.pending=null; state.receipt=true; save(); setReceipt('ok'); toast('Your answers have now been received.'); } else if(res&&res.dup==='code'){ state.pending=null; state.receipt=true; save(); setReceipt('dup'); } else if(res&&res.closed){ state.pending=null; state.receipt=true; save(); setReceipt('closed'); } }catch(e){} }
 async function submit(){
   const btn=$('#qNext'); btn.disabled=true; setNext('Sending…');
-  const payload={submittedAt:new Date().toISOString(), durationSec:Math.round((Date.now()-(state.started||Date.now()))/1000), answers:state.answers, ua:navigator.userAgent.slice(0,80), test:ADMIN, cid:CID, code:CODE, g:GROUP};
+  const payload={submittedAt:new Date().toISOString(), durationSec:Math.round((Date.now()-(state.started||Date.now()))/1000), answers:state.answers, ua:navigator.userAgent.slice(0,80), test:ADMIN, cid:CID, code:CODE, g:GROUP, sess:SESS};
   let kind='proto';
-  if(ENDPOINT){ try{ const res=await sendPayload(payload); if(res&&res.ok){ kind='ok'; } else if(res&&res.dup==='code'){ kind='dup'; } else if(res&&(res.closed||res.error==='code'||res.error==='device')){ kind=res.closed?'closed':'refused'; } else { kind='pending'; } }catch(e){ kind='pending'; } }
+  if(ENDPOINT){ try{ const res=await sendPayload(payload); if(res&&res.error==='verify'){ VERIFIED=false; SESS=''; try{ localStorage.removeItem(SKEY); }catch(e){} btn.disabled=false; setNext('Send my answers'); otpGate(()=>submit()); return; } if(res&&res.ok){ kind='ok'; } else if(res&&res.dup==='code'){ kind='dup'; } else if(res&&(res.closed||res.error==='code'||res.error==='device')){ kind=res.closed?'closed':'refused'; } else { kind='pending'; } }catch(e){ kind='pending'; } }
   else { await new Promise(r=>setTimeout(r,700)); }
   state.submitted=true; state.code=CODE; state.submittedAt=payload.submittedAt; state.receipt=(kind==='ok'||kind==='dup'||kind==='closed'||kind==='refused'); state.pending=(kind==='pending')?payload:null; save(); Snd.done(); if(typeof syncLiveGate==='function') syncLiveGate();
   $('#donePromise').innerHTML = SG ? `A summary comes to you when the survey closes on <b>${CONFIG.closeLabel}</b>.` : CONFIG.summaryDate ? `The summary reaches every member on <b>${CONFIG.summaryDate}</b>.` : 'The summary reaches every member within a week of the survey closing.';
@@ -1608,6 +1638,8 @@ function renderAnalysis(d){ if(ccGroup==='SG') return renderAnalysisSG(d); const
   if(med) h+=`<div class="note">Median time to answer: ${Math.floor(med/60)} min ${med%60} s. Read with the Pulse tab's funnel: a long median with heavy drop-off means the questions are hard; a short one with full completion means they are easy.</div>`;
   return h; }
 function renderQuestions(d){ let h=''; QSETS[ccGroup].filter(q=>['single','multi','pick3'].includes(q.type)).forEach(q=>{ h+=bars(q,d,ccGroup); }); return h||'<div class="note">No answers yet.</div>'; }
+function renderLaunch(d){ const L=d.launch&&d.launch[ccGroup]; if(!L) return ''; const steps=[['On the list',L.total],['Invitation sent on WhatsApp',L.sent],['Opened the link',L.opened],['Confirmed by OTP',L.verified],['Answered',L.answered]]; const mx=Math.max(1,L.total||0);
+  return `<div class="chart"><h3>Launch status</h3><div class="sub">Personal links in the ${ccGroup==='SG'?'Shia Community':'ACS Members'} list, from invitation to answer.${L.failed?` <b>${L.failed} invitation${L.failed===1?'':'s'} failed</b>: see the Codes sheet.`:''}${L.total>L.withPhone?` ${L.total-L.withPhone} without a valid WhatsApp number.`:''}</div><div class="funnel">`+steps.map(s=>`<div><em>${s[0]}</em><b>${s[1]||0}</b><span><i style="--w:${(s[1]||0)/mx*100}%"></i></span></div>`).join('')+`</div></div>`; }
 function renderFunnel(d){ const f=d.funnel; if(!f) return ''; const steps=[['Opened the link',f.open],['Started the questions',f.start],['Reached question 5',f.q5],['Reached question 10',f.q10],['Reached question 15',f.q15],['Sent',f.sent]]; const mx=Math.max(1,f.open||0);
   return `<div class="chart"><h3>Where members drop off</h3><div class="sub">Distinct devices at each stage. The gap between two rows is where to simplify.</div><div class="funnel">`+steps.map(s=>`<div><em>${s[0]}</em><b>${s[1]||0}</b><span><i style="--w:${(s[1]||0)/mx*100}%"></i></span></div>`).join('')+`</div></div>`; }
 function escCSV(v){ v=v==null?'':String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
@@ -1632,7 +1664,7 @@ function renderHandover(d){ const total=d.memberTotal||CONFIG.memberTotal||0;
   return `<div class="chart"><h3>Handover pack</h3><div class="sub">Everything the incoming Council needs, generated from the live answers at the moment you tap.</div><div class="xbtn"><button class="btn btn-navy" id="xReport">Download the handover report</button><button class="btn alt" id="xCSV">Download anonymised responses (CSV)</button></div><div class="note">The report opens in any browser and prints to PDF from there (Share, then Print on a phone). The CSV carries every answer without names, device ids or links.</div></div>
   <div class="chart"><h3>Checklist for the AGM</h3><div class="kv"><span>Responses in hand</span><span>${d.n}${total?` of ${total}`:''}</span><span>${ccGroup==='SG'?'People':'Members'} who wrote</span><span>${(d.comments||[]).length}</span><span>${ccGroup==='SG'?'Open to a conversation':'Commitments with a name'}</span><span>${(d.commitments||[]).length}</span><span>Links unused</span><span>${(d.pending||[]).length}</span></div><div class="note">Close the survey only after the reminders have gone to unused links. Share the member summary within a week of closing, as promised on the thank-you screen.</div></div>`; }
 function renderCouncilTab(){ const d=ccData, body=$('#ccBody'); if(!d||!d.ok){ renderCouncil(d); return; }
-  if(ccTab==='pulse'){ renderCouncil(d); body.insertAdjacentHTML('beforeend',''); const f=renderFunnel(d); if(f){ const hero=body.querySelector('.reading'); if(hero) hero.insertAdjacentHTML('afterend',f); } }
+  if(ccTab==='pulse'){ renderCouncil(d); body.insertAdjacentHTML('beforeend',''); const f=renderLaunch(d)+renderFunnel(d); if(f){ const hero=body.querySelector('.reading'); if(hero) hero.insertAdjacentHTML('afterend',f); } }
   else if(ccTab==='analysis') body.innerHTML=renderAnalysis(d);
   else if(ccTab==='questions') body.innerHTML=renderQuestions(d);
   else body.innerHTML=renderHandover(d);
