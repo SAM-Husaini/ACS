@@ -38,10 +38,10 @@ Sent from the President's office WhatsApp, the verified number of the AiSensy pr
 | Template | Category | Status (4 Dec, evening) | Script property for its API campaign |
 |---|---|---|---|
 | `acs_survey_invite_community` | Marketing | Approved | `WA_INVITE_SG` |
-| `acs_survey_members_invite` | Marketing | Pending (resubmitted without the code sentence, President's decision 4 Dec) | `WA_INVITE_ACS` |
+| `acs_survey_members_invite` | Marketing | Approved 4 Dec (resubmitted without the code sentence, President's decision); API campaign `acs_invite_acs` live | `WA_INVITE_ACS` |
 | `acs_survey_code` | Authentication | Approved | `WA_OTP` |
 | `acs_survey_reminder` | Marketing | Approved | `WA_REMIND` |
-| `acs_survey_digest` | Utility | Pending | `WA_DIGEST` (to the President only) |
+| `acs_survey_digest` | Marketing (Meta recategorised it from Utility) | Approved 4 Dec; API campaign `acs_digest` live | `WA_DIGEST` (to the President only) |
 
 Footer on the invitations and reminder: `ACS Gurgaon. Reply STOP to opt out`.
 
@@ -77,7 +77,7 @@ Footer on the invitations and reminder: `ACS Gurgaon. Reply STOP to opt out`.
 >
 > JazakAllah Khair.
 
-**`acs_survey_digest`** (to the President only; pending): "ACS survey update. Members: {{1}}. Community: {{2}}. Full view on the Council dashboard." The backend fills each as "12 of 47 (+3 today)".
+**`acs_survey_digest`** (to the President only; approved): "ACS survey update. Members: {{1}}. Community: {{2}}. Full view on the Council dashboard." The backend fills each as "12 of 47 (+3 today)".
 
 No thank-you template was submitted; leave `WA_THANKS` unset.
 
@@ -117,10 +117,10 @@ Footer on both: `ACS Gurgaon. Reply STOP to opt out`.
 |---|---|
 | `WA_KEY` | AiSensy API key (Manage > API Key) |
 | `WA_INVITE_SG` | `acs_invite_sg` (API campaign created 4 Dec, live) |
-| `WA_INVITE_ACS` | `acs_invite_acs` (create once `acs_survey_members_invite` is approved) |
+| `WA_INVITE_ACS` | `acs_invite_acs` (live) |
 | `WA_OTP` | `acs_otp` (created 4 Dec, live; request format checked against `deliverOtp_()`) |
 | `WA_REMIND` | `acs_remind` (created 4 Dec, live) |
-| `WA_DIGEST`, `DIGEST_TO` | `acs_digest` once `acs_survey_digest` is approved; your own number in `DIGEST_TO` |
+| `WA_DIGEST`, `DIGEST_TO` | `acs_digest` (live); your own number in `DIGEST_TO` |
 | `WA_THANKS` | leave unset |
 | `VIDEO_URL` | the President's YouTube link (text invitations only) |
 | `INVITE_MEDIA_URL` | the public MP4 URL (video invitations); leave unset until both video templates are approved |
