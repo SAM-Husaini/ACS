@@ -86,9 +86,12 @@ No thank-you template was submitted; leave `WA_THANKS` unset.
 | Property | Value |
 |---|---|
 | `WA_KEY` | AiSensy API key (Manage > API Key) |
-| `WA_INVITE_ACS`, `WA_INVITE_SG` | the two invitation campaign names |
-| `WA_OTP` | the authentication campaign name |
-| `WA_REMIND`, `WA_THANKS`, `WA_DIGEST`, `DIGEST_TO` | optional, as in v3.0 |
+| `WA_INVITE_SG` | `acs_invite_sg` (API campaign created 4 Dec, live) |
+| `WA_INVITE_ACS` | `acs_invite_acs` (create once `acs_survey_members_invite` is approved) |
+| `WA_OTP` | `acs_otp` (created 4 Dec, live; request format checked against `deliverOtp_()`) |
+| `WA_REMIND` | `acs_remind` (created 4 Dec, live) |
+| `WA_DIGEST`, `DIGEST_TO` | `acs_digest` once `acs_survey_digest` is approved; your own number in `DIGEST_TO` |
+| `WA_THANKS` | leave unset |
 | `VIDEO_URL` | the President's YouTube link |
 | `CLOSE_AT` | `2026-12-11T18:30:00Z` (midnight IST, end of Friday 11 December). Keep equal to `closeAt` in `index.html` |
 | `SEND_MODE` | `dry` until launch, then `live` |
