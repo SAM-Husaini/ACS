@@ -19,7 +19,7 @@
  * Script properties (Project Settings > Script properties). Secrets live here only, never in GitHub:
  *   COUNCIL_KEY        private passcode for the Council view (unchanged)
  *   APP_URL            the live app, https://sam-husaini.github.io/ACS/
- *   CLOSE_AT           closing time in ISO form, e.g. 2026-12-10T18:30:00Z (midnight IST at the end of 10 Dec). Falls back to CLOSE_AT_DEFAULT.
+ *   CLOSE_AT           closing time in ISO form, e.g. 2026-12-11T18:30:00Z (midnight IST at the end of 11 Dec). Falls back to CLOSE_AT_DEFAULT.
  *   WA_KEY             AiSensy API key. Without it nothing is ever sent.
  *   WA_INVITE_ACS      AiSensy API campaign for the members' invitation   (template params: {{1}} first name, {{2}} video link, {{3}} personal link)
  *   WA_INVITE_SG       AiSensy API campaign for the community invitation  (same three params)
@@ -49,7 +49,7 @@
  * names only where a respondent typed one, and the list of links not yet used. Delete the phone column after the survey closes.
  */
 const VERSION = '4.0';
-const CLOSE_AT_DEFAULT = '2026-12-10T18:30:00Z'; // midnight IST at the end of Thursday 10 December 2026 (five days from a 6 December send; findings to the General Body Meeting on 13 December)
+const CLOSE_AT_DEFAULT = '2026-12-11T18:30:00Z'; // midnight IST at the end of Friday 11 December 2026 (set by the President on 4 Dec; findings to the General Body Meeting on 13 December)
 const AISENSY_URL = 'https://backend.aisensy.com/campaign/t1/api/v2';
 const EVENTS = 'Events', CODES = 'Codes', IMPORT = 'Import', SENDLOG = 'SendLog', TESTOTP = 'TestOTP';
 const GROUPS = {

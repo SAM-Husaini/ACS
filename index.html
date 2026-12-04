@@ -1051,7 +1051,7 @@ html,body,#shell,.screen{overscroll-behavior:none}
 (function(){
 "use strict";
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbyO9px4ywc6lywiLL4hT8Xd_Kj9EJD0Dcr_ik04jB4jEhj6-FV1D-y4BdX2hRE3Eftz/exec"; // Apps Script web-app URL goes here at launch. Empty = prototype mode.
-const CONFIG = { memberTotal: 0, summaryDate: "", closeAt: "2026-12-10T18:30:00Z", closeLabel: "10 December" }; // memberTotal: all ACS member families (0 = unknown); summaryDate: when members receive the summary; closeAt: midnight IST at the end of Thursday 10 December 2026 (v51: five days from the 6 December send, findings to the General Body Meeting on 13 December; keep equal to the CLOSE_AT script property)
+const CONFIG = { memberTotal: 0, summaryDate: "", closeAt: "2026-12-11T18:30:00Z", closeLabel: "11 December" }; // memberTotal: all ACS member families (0 = unknown); summaryDate: when members receive the summary; closeAt: midnight IST at the end of Friday 11 December 2026 (v51: set by the President on 4 Dec; findings to the General Body Meeting on 13 December; keep equal to the CLOSE_AT script property)
 const PROTO = !ENDPOINT;
 let ADMIN=false; try{ if(/admin/i.test(location.hash)){ localStorage.setItem('acs_admin','1'); } if(/member/i.test(location.hash)){ localStorage.removeItem('acs_admin'); } ADMIN=localStorage.getItem('acs_admin')==='1'; }catch(e){}
 const CLOSED = !!CONFIG.closeAt && Date.now()>Date.parse(CONFIG.closeAt) && !ADMIN;

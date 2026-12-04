@@ -9,7 +9,7 @@ Prepared 4 December 2026 for the President's review. Nothing in this pull reques
 3. They answer. One answer per link. If the link is opened on a second phone, that phone must confirm by a new code, which goes to the same registered number, so only its holder can answer.
 4. Answers stay anonymous, as promised: the register holds answers without the link code or phone number.
 
-## Timetable: five days, findings at the General Body Meeting on Sunday 13 December
+## Timetable: six days, findings at the General Body Meeting on Sunday 13 December
 
 | When (IST) | Step | Who |
 |---|---|---|
@@ -20,9 +20,9 @@ Prepared 4 December 2026 for the President's review. Nothing in this pull reques
 | Sat 5 Dec | Post the opt-in note in the community groups (see Consent). Menu **ACS Survey > 1. Import roster**; read the result column. **2. Dry run** for each group; read SendLog. **3. Send to TEST rows only**: answer from your own phone; check the Council dashboard shows "Answered 1". Then **Install daily reminders and digest**. | SAM |
 | Sun 6 Dec, 10:00 | Set `SEND_MODE` to `live`. **4. Send LIVE**: ACS (type `SEND ACS`), then SG (type `SEND SG`). | SAM |
 | Mon 7 Dec, 10:30 | **4. Send LIVE** for SG again: it carries on where the daily cap stopped it. Repeat on Tuesday if the limit is 250. | SAM |
-| Daily 10:00 | Reminders run on their own: the first two calendar days after a person's invitation, a last call on Thursday. They share the daily cap with invitations, so nobody is pushed over the WhatsApp limit; anyone not reached today is reached tomorrow. | automatic |
-| Thu 10 Dec, midnight | Survey closes, in the app and on the server. | automatic |
-| Fri 11 to Sat 12 Dec | Council dashboard: export the report and CSV; build the findings for the meeting. | SAM and me |
+| Daily 10:00 | Reminders run on their own: the first two calendar days after a person's invitation, a last call on Friday. They share the daily cap with invitations, so nobody is pushed over the WhatsApp limit; anyone not reached today is reached tomorrow. | automatic |
+| Fri 11 Dec, midnight | Survey closes, in the app and on the server. | automatic |
+| Sat 12 Dec | Council dashboard: export the report and CSV; build the findings for the meeting. | SAM and me |
 | Sun 13 Dec | Findings presented at the General Body Meeting. | SAM |
 
 At a 250-a-day limit, 506 invitations take three days (Sunday to Tuesday) and reminders queue behind them, so community contacts invited on Tuesday get two days, not four. If AiSensy shows 2,000 or more, set `DAILY_CAP` to 1900 and everyone goes on Sunday.
@@ -43,7 +43,7 @@ Variables in AiSensy are numbered as below; the backend fills them in this order
 >
 > Then answer the ACS Members survey on your personal link. It works on your phone only, asks once for a code sent on WhatsApp, and takes about seven minutes: {{3}}
 >
-> The survey closes on Thursday 10 December, and the findings go to the General Body Meeting on 13 December. JazakAllah Khair.
+> The survey closes on Friday 11 December, and the findings go to the General Body Meeting on 13 December. JazakAllah Khair.
 > SAM Husaini, President, ACS Gurgaon
 
 Footer: `Reply STOP to stop messages from ACS`. Sample values: Nayyara / https://youtu.be/xxxx / https://sam-husaini.github.io/ACS/?m=ACS-ABCD2345
@@ -56,7 +56,7 @@ Footer: `Reply STOP to stop messages from ACS`. Sample values: Nayyara / https:/
 >
 > Your personal link works on your phone only, asks once for a code sent on WhatsApp, and takes about five minutes. Your answers stay anonymous: {{3}}
 >
-> The survey closes on Thursday 10 December. JazakAllah Khair.
+> The survey closes on Friday 11 December. JazakAllah Khair.
 > SAM Husaini, President, Ahlebait Cultural Society, Gurgaon
 
 Footer: `Reply STOP to stop messages from ACS`.
@@ -80,7 +80,7 @@ Footer: `Reply STOP to stop messages from ACS`.
 | `WA_OTP` | the authentication campaign name |
 | `WA_REMIND`, `WA_THANKS`, `WA_DIGEST`, `DIGEST_TO` | optional, as in v3.0 |
 | `VIDEO_URL` | the President's YouTube link |
-| `CLOSE_AT` | `2026-12-10T18:30:00Z` (midnight IST, end of Thursday 10 December). Keep equal to `closeAt` in `index.html` |
+| `CLOSE_AT` | `2026-12-11T18:30:00Z` (midnight IST, end of Friday 11 December). Keep equal to `closeAt` in `index.html` |
 | `SEND_MODE` | `dry` until launch, then `live` |
 | `OTP_MODE` | `aisensy` (leave unset). `test` is for rehearsals without AiSensy |
 | `DAILY_CAP` | people messaged per rolling 24 hours, invitations and reminders together: `240` (default) at the 250 limit, `1900` at 2,000 |
