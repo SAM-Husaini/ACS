@@ -19,7 +19,7 @@
  * Script properties (Project Settings > Script properties). Secrets live here only, never in GitHub:
  *   COUNCIL_KEY        private passcode for the Council view (unchanged)
  *   APP_URL            the live app, https://sam-husaini.github.io/ACS/
- *   CLOSE_AT           closing time in ISO form, e.g. 2026-12-20T18:30:00Z (midnight IST at the end of 20 Dec). Falls back to CLOSE_AT_DEFAULT.
+ *   CLOSE_AT           closing time in ISO form, e.g. 2026-12-10T18:30:00Z (midnight IST at the end of 10 Dec). Falls back to CLOSE_AT_DEFAULT.
  *   WA_KEY             AiSensy API key. Without it nothing is ever sent.
  *   WA_INVITE_ACS      AiSensy API campaign for the members' invitation   (template params: {{1}} first name, {{2}} video link, {{3}} personal link)
  *   WA_INVITE_SG       AiSensy API campaign for the community invitation  (same three params)
@@ -30,7 +30,9 @@
  *   OTP_MODE           aisensy (default) | test. "test" never calls AiSensy: codes for test rows are written to the TestOTP sheet;
  *                      real rows are refused, so a real person can never be verified in test mode.
  *   OTP_REQUIRED       true (default) | false. False restores v3.0 behaviour (first phone binds the link). Leave true.
- *   DAILY_CAP          invitations per rolling 24 hours, default 240 (a new WhatsApp business portfolio starts at 250).
+ *   DAILY_CAP          people messaged (invitations and reminders together) per rolling 24 hours, default 240 (a new WhatsApp business
+ *                      portfolio starts at 250). Raise it to your AiSensy limit less a margin, e.g. 1900 at the 2,000 tier.
+ *   REMIND_AFTER_DAYS  calendar days (IST) after the invitation for the first reminder, default 2.
  *   OTP_HOURLY_CAP     OTP messages per hour across everyone, default 150 (protects the AiSensy wallet from abuse).
  *
  * Sheets (created on first use):
@@ -47,7 +49,7 @@
  * names only where a respondent typed one, and the list of links not yet used. Delete the phone column after the survey closes.
  */
 const VERSION = '4.0';
-const CLOSE_AT_DEFAULT = '2026-12-20T18:30:00Z'; // midnight IST at the end of 20 December 2026 (tentative until SAM confirms)
+const CLOSE_AT_DEFAULT = '2026-12-10T18:30:00Z'; // midnight IST at the end of Thursday 10 December 2026 (five days from a 6 December send; findings to the General Body Meeting on 13 December)
 const AISENSY_URL = 'https://backend.aisensy.com/campaign/t1/api/v2';
 const EVENTS = 'Events', CODES = 'Codes', IMPORT = 'Import', SENDLOG = 'SendLog', TESTOTP = 'TestOTP';
 const GROUPS = {
@@ -338,6 +340,15 @@ function sendWA_(phone, campaign, params, media, name){
 }
 function link_(code){ const base = prop_('APP_URL') || 'https://sam-husaini.github.io/ACS/'; return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'm=' + encodeURIComponent(code); }
 
+/** People (not test rows) messaged by invitation or reminder in the last 24 hours: what the WhatsApp daily limit counts. */
+function recentContacts_(C){
+  const dayAgo = Date.now() - 24*3600*1000; let n = 0;
+  C.rows.forEach(r => { if (truthy_(r[C.col.test])) return; if (['sentAt','remindedAt','reminded2At'].some(k => { const t = Date.parse(String(r[C.col[k]]||'')); return t && t > dayAgo; })) n++; });
+  return n;
+}
+function dailyCap_(){ return Number(prop_('DAILY_CAP')) || 240; }
+function istDay_(t){ return Math.floor((t + 19800000) / 86400000); }
+
 /**
  * Invitations for one group. Rows whose note says "opted out", "STOP" or "do not contact" are never sent to. mode: 'dry' (log what would go, send nothing), 'test' (rows marked test only),
  * 'live' (real rows; refused unless SEND_MODE is "live"). Sends only to rows with a code and phone that have not been sent
@@ -352,10 +363,7 @@ function sendInvites_(g, mode, opts){
   const campaign = prop_('WA_INVITE_' + g) || prop_('WA_INVITE'); if (mode !== 'dry' && !campaign) { result.error = 'WA_INVITE_' + g + ' is not set.'; return result; }
   const video = prop_('VIDEO_URL'); if (!video) { result.error = 'VIDEO_URL is not set.'; return result; }
   const C = codesIndex_(); const log = sheet_(SENDLOG, LHEADER); const logRows = [];
-  const cap = mode === 'live' ? (Number(prop_('DAILY_CAP')) || 240) : 1e9;
-  const dayAgo = Date.now() - 24*3600*1000; let recent = 0;
-  if (mode === 'live') C.rows.forEach(r => { const s = Date.parse(String(r[C.col.sentAt]||'')); if (s && s > dayAgo && !truthy_(r[C.col.test])) recent++; });
-  let budget = Math.max(0, cap - recent); const deadline = Date.now() + (opts.maxMs || 270000);
+  let budget = mode === 'live' ? Math.max(0, dailyCap_() - recentContacts_(C)) : 1e9; const deadline = Date.now() + (opts.maxMs || 270000);
   C.rows.forEach((r, i) => {
     const code = String(r[C.col.code]||''); if (!code || grp_(r[C.col.group]) !== g) return;
     const isTest = truthy_(r[C.col.test]);
@@ -382,17 +390,30 @@ function sendInvites_(g, mode, opts){
   return result;
 }
 
-/** Daily at 10:00 IST (installTriggers): day-3 reminder to unused links, and a last call the day before closing. Live mode only. */
+/**
+ * Daily at 10:00 IST (installTriggers), live mode only. First reminder REMIND_AFTER_DAYS calendar days after the invitation;
+ * a last call on the closing day to those reminded once. Shares the daily cap with invitations: anyone it cannot reach today
+ * is reached tomorrow. Returns counts.
+ */
 function dailyReminders(){
-  if (closed_() || !liveSends_()) return;
-  const C = codesIndex_(); const now = Date.now(); const lastCall = now > Date.parse(closeAt_()) - 36*3600*1000;
+  const out = { reminded: 0, lastCall: 0, deferred: 0 };
+  if (closed_() || !liveSends_()) return out;
+  const C = codesIndex_(); const now = Date.now(); const today = istDay_(now);
+  const lastCall = today === istDay_(Date.parse(closeAt_()) - 1);  // the closing day, in IST
+  const after = Number(prop_('REMIND_AFTER_DAYS')) || 2;
+  let budget = Math.max(0, dailyCap_() - recentContacts_(C));
   C.rows.forEach((r,i) => {
     const code = String(r[C.col.code]||''), phone = String(r[C.col.phone]||''), sent = String(r[C.col.sentAt]||''); if (!code || !phone || !sent || truthy_(r[C.col.test])) return;
     if (String(r[C.col.usedAt]||'') || /opt.?out|stop|do not contact/i.test(String(r[C.col.note]||''))) return;
+    const r1 = String(r[C.col.remindedAt]||''), r2 = String(r[C.col.reminded2At]||'');
+    const due1 = !r1 && today - istDay_(Date.parse(sent)) >= after;
+    const due2 = lastCall && r1 && !r2 && istDay_(Date.parse(r1)) < today;
+    if (!due1 && !due2) return;
+    if (budget <= 0) { out.deferred++; return; }
     const name = firstName_(r[C.col.name]);
-    if (!String(r[C.col.remindedAt]||'') && now - Date.parse(sent) >= 3*86400*1000) { if (sendWA_(phone, prop_('WA_REMIND'), [name, link_(code)], null, name)) setCell_(C.sh, C.col, i+2, 'remindedAt', new Date().toISOString()); }
-    else if (lastCall && String(r[C.col.remindedAt]||'') && !String(r[C.col.reminded2At]||'')) { if (sendWA_(phone, prop_('WA_REMIND'), [name, link_(code)], null, name)) setCell_(C.sh, C.col, i+2, 'reminded2At', new Date().toISOString()); }
+    if (sendWA_(phone, prop_('WA_REMIND'), [name, link_(code)], null, name)) { budget--; setCell_(C.sh, C.col, i+2, due1 ? 'remindedAt' : 'reminded2At', new Date().toISOString()); due1 ? out.reminded++ : out.lastCall++; }
   });
+  return out;
 }
 /** Nightly at 21:00 IST: a one-line digest to SAM. */
 function nightlyDigest(){

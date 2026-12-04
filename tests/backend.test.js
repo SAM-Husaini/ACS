@@ -255,3 +255,28 @@ test('opted-out rows are never invited', () => {
   const dry = env.api.sendInvites_('SG', 'dry');
   assert.equal(dry.attempted, 2); assert.equal(dry.skipped, 1);
 });
+
+test('five-day schedule: reminder two days after the invitation, last call on the closing day, daily cap shared', () => {
+  const { env } = seeded({ CLOSE_AT: '2026-12-10T18:30:00Z', SEND_MODE: 'live', WA_REMIND: 'acs_remind', DAILY_CAP: '2' });
+  const at = (s) => Date.parse(s);
+  // invitations go out Sunday 6 December, 10:30 IST; cap 2 a day
+  env.setNow(at('2026-12-06T05:00:00Z'));
+  const w1 = env.api.sendInvites_('SG', 'live'); assert.equal(w1.sent, 2); assert.equal(w1.remaining, 1);
+  // Monday: the third person, nobody due a reminder yet
+  env.setNow(at('2026-12-07T05:30:00Z'));
+  assert.equal(env.api.dailyReminders().reminded, 0);
+  assert.equal(env.api.sendInvites_('SG', 'live').sent, 1);
+  // Tuesday 10:00 IST: Sunday's two are due, but Monday's invitation still counts in the last 24h: one now, one deferred
+  env.setNow(at('2026-12-08T04:30:00Z'));
+  const t = env.api.dailyReminders(); assert.equal(t.reminded, 1); assert.equal(t.deferred, 1);
+  assert.equal(env.fetches.at(-1).body.campaignName, 'acs_remind');
+  // Wednesday: the deferred one and Monday's invitee
+  env.setNow(at('2026-12-09T04:30:00Z'));
+  assert.equal(env.api.dailyReminders().reminded, 2);
+  // Thursday 10 December: last call to those reminded on an earlier day
+  env.setNow(at('2026-12-10T04:30:00Z'));
+  const th = env.api.dailyReminders(); assert.equal(th.lastCall, 2); assert.equal(th.deferred, 1); // all three were reminded on an earlier day; the cap of 2 holds
+  // after the close nothing goes
+  env.setNow(at('2026-12-10T19:00:00Z'));
+  const n = env.fetches.length; env.api.dailyReminders(); assert.equal(env.fetches.length, n);
+});
