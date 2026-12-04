@@ -280,3 +280,17 @@ test('five-day schedule: reminder two days after the invitation, last call on th
   env.setNow(at('2026-12-10T19:00:00Z'));
   const n = env.fetches.length; env.api.dailyReminders(); assert.equal(env.fetches.length, n);
 });
+
+test('video invitations: media header carries the MP4, params drop the video link, VIDEO_URL not needed', () => {
+  const { env } = seeded({ VIDEO_URL: '', INVITE_MEDIA_URL: 'https://example.test/ACS/media/president.mp4' });
+  const dry = env.api.sendInvites_('SG', 'dry');
+  assert.equal(dry.error, undefined);
+  assert.deepEqual(Array.from(dry.previews[0].params), ['Test', 'https://example.test/ACS/?m=' + codeOf(env, 'Test Community One').code]);
+  const t = env.api.sendInvites_('SG', 'test');
+  assert.equal(t.sent, 1);
+  const body = env.fetches.at(-1).body;
+  assert.deepEqual(body.media, { url: 'https://example.test/ACS/media/president.mp4', filename: 'president.mp4' });
+  assert.equal(body.templateParams.length, 2);
+  const none = seeded({ VIDEO_URL: '' }).env.api.sendInvites_('SG', 'dry');
+  assert.match(none.error, /VIDEO_URL|INVITE_MEDIA_URL/);
+});

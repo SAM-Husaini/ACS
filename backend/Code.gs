@@ -25,7 +25,8 @@
  *   WA_INVITE_SG       AiSensy API campaign for the community invitation  (same three params)
  *   WA_OTP             AiSensy API campaign on the Authentication template (param: the code; copy-code button carries it too)
  *   WA_REMIND, WA_THANKS, WA_DIGEST, DIGEST_TO   as in v3.0 (reminder params: {{1}} first name, {{2}} personal link)
- *   VIDEO_URL          the President's video on YouTube
+ *   VIDEO_URL          the President's video on YouTube (text invitations: params {{1}} name, {{2}} video link, {{3}} personal link)
+ *   INVITE_MEDIA_URL   public MP4 for video-header invitations; when set, VIDEO_URL is not needed and params are {{1}} name, {{2}} personal link
  *   SEND_MODE          dry (default) | test | live. "live" is the only setting that lets invitations reach real people.
  *   OTP_MODE           aisensy (default) | test. "test" never calls AiSensy: codes for test rows are written to the TestOTP sheet;
  *                      real rows are refused, so a real person can never be verified in test mode.
@@ -361,7 +362,8 @@ function sendInvites_(g, mode, opts){
   if (mode === 'live' && (prop_('SEND_MODE') || 'dry').toLowerCase() !== 'live') { result.error = 'SEND_MODE is not "live". Set it in Script properties only after the President approves the live send.'; return result; }
   if (mode !== 'dry' && !prop_('WA_KEY')) { result.error = 'WA_KEY is not set.'; return result; }
   const campaign = prop_('WA_INVITE_' + g) || prop_('WA_INVITE'); if (mode !== 'dry' && !campaign) { result.error = 'WA_INVITE_' + g + ' is not set.'; return result; }
-  const video = prop_('VIDEO_URL'); if (!video) { result.error = 'VIDEO_URL is not set.'; return result; }
+  const mediaUrl = prop_('INVITE_MEDIA_URL');
+  const video = prop_('VIDEO_URL'); if (!video && !mediaUrl) { result.error = 'Set VIDEO_URL (text invitations) or INVITE_MEDIA_URL (video invitations).'; return result; }
   const C = codesIndex_(); const log = sheet_(SENDLOG, LHEADER); const logRows = [];
   let budget = mode === 'live' ? Math.max(0, dailyCap_() - recentContacts_(C)) : 1e9; const deadline = Date.now() + (opts.maxMs || 270000);
   C.rows.forEach((r, i) => {
@@ -372,14 +374,14 @@ function sendInvites_(g, mode, opts){
     if (/opt.?out|stop|do not contact/i.test(String(r[C.col.note]||''))) { result.skipped++; return; } // honour opt-outs written in the note column
     const phone = String(r[C.col.phone]||'').replace(/\D/g,''); if (phone.length < 10) { result.skipped++; return; }
     if (budget <= 0 || Date.now() > deadline) { result.capped = true; result.remaining++; return; }
-    const params = [firstName_(r[C.col.name]), video, link_(code)];
+    const params = mediaUrl ? [firstName_(r[C.col.name]), link_(code)] : [firstName_(r[C.col.name]), video, link_(code)];
     result.attempted++; budget--;
     if (mode === 'dry') {
       if (result.previews.length < 5) result.previews.push({ code, to: maskPhone_(phone), params });
       logRows.push([new Date().toISOString(), code, g, 'dry', campaign || '(not set)', 'dry-run', params.join(' | ')]);
       return;
     }
-    const media = prop_('INVITE_MEDIA_URL') ? { url: prop_('INVITE_MEDIA_URL'), filename: 'ACS' } : null;
+    const media = mediaUrl ? { url: mediaUrl, filename: (mediaUrl.split('?')[0].split('/').pop() || 'ACS.mp4') } : null;
     const ok = sendWA_(phone, campaign, params, media, r[C.col.name]);
     const now = new Date().toISOString();
     if (ok) { result.sent++; setCell_(C.sh, C.col, i+2, 'sentAt', now); setCell_(C.sh, C.col, i+2, 'sendStatus', 'sent'); setCell_(C.sh, C.col, i+2, 'sendError', ''); }

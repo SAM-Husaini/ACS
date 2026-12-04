@@ -81,6 +81,36 @@ Footer on the invitations and reminder: `ACS Gurgaon. Reply STOP to opt out`.
 
 No thank-you template was submitted; leave `WA_THANKS` unset.
 
+### Video versions (President's decision, 4 December): video plays inside the message
+
+Each invitation carries the President's video as a **video header** (MP4, H.264 with AAC audio, under 16 MB), so there is one link only, the personal survey link. To submit when the file arrives: in AiSensy create two **Marketing** templates with header type **Video**, upload the MP4 as the sample, and use the bodies below; samples Nayyara and an ACS or SG link. Host the same MP4 at `media/` in this repository, so GitHub Pages serves it at `https://sam-husaini.github.io/ACS/media/<file>.mp4`, and put that URL in the script property `INVITE_MEDIA_URL`. When `INVITE_MEDIA_URL` is set the backend sends {{1}} first name and {{2}} personal link, and `VIDEO_URL` is not needed. Create API campaigns `acs_invite_acs_v` and `acs_invite_sg_v` and point `WA_INVITE_ACS` and `WA_INVITE_SG` at them. Until both are approved, keep `INVITE_MEDIA_URL` unset and the approved text versions go out.
+
+**`acs_survey_members_video`**
+
+> Assalamu Alaikum {{1}},
+>
+> This is SAM Husaini, President of the Ahlebait Cultural Society (ACS), Gurgaon, writing from my office WhatsApp.
+>
+> Our Council's three-year term is ending, and before we hand over I would like to hear from you. Please first watch my short message above.
+>
+> Then answer the ACS Members survey on your personal link. It takes about seven minutes: {{2}}
+>
+> The survey closes on Friday 11 December, and the findings go to the General Body Meeting on 13 December. JazakAllah Khair.
+
+**`acs_survey_community_video`**
+
+> Assalamu Alaikum {{1}},
+>
+> This is SAM Husaini, President of the Ahlebait Cultural Society (ACS), Gurgaon, writing from my office WhatsApp.
+>
+> You have stood with ACS at majalis, at Eid and in the Ramadan drive. Before our Council hands over, we would value your view of what ACS has meant and what would bring you closer. Please watch my short message above.
+>
+> Your personal link works on your phone only, asks once for a code sent here on WhatsApp, and takes about five minutes. Your answers stay anonymous: {{2}}
+>
+> The survey closes on Friday 11 December. JazakAllah Khair.
+
+Footer on both: `ACS Gurgaon. Reply STOP to opt out`.
+
 ## Script properties to set in Apps Script (never in GitHub)
 
 | Property | Value |
@@ -92,7 +122,8 @@ No thank-you template was submitted; leave `WA_THANKS` unset.
 | `WA_REMIND` | `acs_remind` (created 4 Dec, live) |
 | `WA_DIGEST`, `DIGEST_TO` | `acs_digest` once `acs_survey_digest` is approved; your own number in `DIGEST_TO` |
 | `WA_THANKS` | leave unset |
-| `VIDEO_URL` | the President's YouTube link |
+| `VIDEO_URL` | the President's YouTube link (text invitations only) |
+| `INVITE_MEDIA_URL` | the public MP4 URL (video invitations); leave unset until both video templates are approved |
 | `CLOSE_AT` | `2026-12-11T18:30:00Z` (midnight IST, end of Friday 11 December). Keep equal to `closeAt` in `index.html` |
 | `SEND_MODE` | `dry` until launch, then `live` |
 | `OTP_MODE` | `aisensy` (leave unset). `test` is for rehearsals without AiSensy |
@@ -122,6 +153,6 @@ Names and phones live only in the Codes sheet. Keep the Sheet shared with the Pr
 
 ## How it was tested (4 December 2026)
 
-- `node --test tests/backend.test.js`: 16 tests on the backend running in an Apps Script stand-in, dummy numbers only. Covers import and phone normalisation, OTP send, cooldown, wrong codes, expiry, per-link and hourly caps, binding moving to a second phone, one answer per link, test-row isolation, close date, dry/test/live gating, the daily cap, failure retry, opt-outs, the five-day reminder schedule sharing the daily cap, launch status and that the public summary carries no names or phones.
+- `node --test tests/backend.test.js`: 17 tests on the backend running in an Apps Script stand-in, dummy numbers only. Covers import and phone normalisation, OTP send, cooldown, wrong codes, expiry, per-link and hourly caps, binding moving to a second phone, one answer per link, test-row isolation, close date, dry/test/live gating, the daily cap, failure retry, opt-outs, the five-day reminder schedule sharing the daily cap, launch status and that the public summary carries no names or phones.
 - `node tests/e2e.js`: Chromium at iPhone size against the same backend, with AiSensy mocked: personal link, OTP (wrong code then right code), the full members' survey, receipt, link refused on a second phone, unverified phone kept out of the questions, launch status on the Council dashboard.
 - Not yet tested: the real AiSensy API (needs the key and approved templates), the real Apps Script runtime and a real iPhone. The test-row step on 5 December covers all three.
