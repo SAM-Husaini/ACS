@@ -4,7 +4,7 @@ Prepared 4 December 2026 for the President's review. Nothing in this pull reques
 
 ## What changes for a respondent
 
-1. They receive one WhatsApp message from the ACS business number: a greeting by first name, the President's video link and their personal link.
+1. They receive one WhatsApp message from the President's office WhatsApp: a greeting by first name, the President's video link and their personal link.
 2. The link opens the story for anyone, as now. To answer, they tap "Send my code"; a 6-digit code arrives on WhatsApp at the number we hold for that link (the app shows only its last four digits). They enter it once.
 3. They answer. One answer per link. If the link is opened on a second phone, that phone must confirm by a new code, which goes to the same registered number, so only its holder can answer.
 4. Answers stay anonymous, as promised: the register holds answers without the link code or phone number.
@@ -13,63 +13,73 @@ Prepared 4 December 2026 for the President's review. Nothing in this pull reques
 
 | When (IST) | Step | Who |
 |---|---|---|
-| Fri 4 Dec | Submit the templates below in AiSensy; create an **API campaign** for each once approved (minutes, up to 24 hours). Check your messaging limit in AiSensy (250, 2,000 or more a day). | SAM |
+| Fri 4 Dec | Templates submitted (see below). Start the AiSensy Pro trial or Basic plan (API campaigns are not on the free plan) and top up the wallet. Then create an **API campaign** for each approved template. | SAM |
 | Fri 4 Dec | Paste both cohort spreadsheets into a sheet named **Import** in the survey Google Sheet (name, phone, group, test). Group is ACS or SG. Add your own number once in each group with test = TRUE. | SAM |
 | Sat 5 Dec | Send me the YouTube link. Approve and merge this pull request (GitHub Pages publishes app v51 in about a minute). | SAM |
 | Sat 5 Dec | Paste `backend/Code.gs` into Apps Script, Deploy > Manage deployments > edit > **New version** (same URL). Set the script properties below. | SAM, or me with your go-ahead |
 | Sat 5 Dec | Post the opt-in note in the community groups (see Consent). Menu **ACS Survey > 1. Import roster**; read the result column. **2. Dry run** for each group; read SendLog. **3. Send to TEST rows only**: answer from your own phone; check the Council dashboard shows "Answered 1". Then **Install daily reminders and digest**. | SAM |
 | Sun 6 Dec, 10:00 | Set `SEND_MODE` to `live`. **4. Send LIVE**: ACS (type `SEND ACS`), then SG (type `SEND SG`). | SAM |
-| Mon 7 Dec, 10:30 | **4. Send LIVE** for SG again: it carries on where the daily cap stopped it. Repeat on Tuesday if the limit is 250. | SAM |
+| Mon 7 Dec, 10:30 | **4. Send LIVE** for SG again for the community contacts who had notice but did not opt in (see Consent). | SAM |
 | Daily 10:00 | Reminders run on their own: the first two calendar days after a person's invitation, a last call on Friday. They share the daily cap with invitations, so nobody is pushed over the WhatsApp limit; anyone not reached today is reached tomorrow. | automatic |
 | Fri 11 Dec, midnight | Survey closes, in the app and on the server. | automatic |
 | Sat 12 Dec | Council dashboard: export the report and CSV; build the findings for the meeting. | SAM and me |
 | Sun 13 Dec | Findings presented at the General Body Meeting. | SAM |
 
-At a 250-a-day limit, 506 invitations take three days (Sunday to Tuesday) and reminders queue behind them, so community contacts invited on Tuesday get two days, not four. If AiSensy shows 2,000 or more, set `DAILY_CAP` to 1900 and everyone goes on Sunday.
+The sending number's limit is 2,000 a day, so set `DAILY_CAP` to `1900`: every invitation can go on Sunday and reminders never queue. At 240 (the default, for a 250 limit) 506 invitations would take three days.
 
 **Deploy order matters: app first, then backend.** The new app works with the old backend. The old app with the new backend would leave answers stuck as "not received yet".
 
 Test answers made from rows marked test = TRUE are stored with a "TEST" prefix and never counted. Delete them from the registers before launch only on the President's instruction, as before.
 
-## The five AiSensy templates (drafts for the President's approval)
+## The AiSensy templates (submitted 4 December 2026)
 
-Variables in AiSensy are numbered as below; the backend fills them in this order. Meta does not allow a variable at the very start or end of a body, which these drafts respect.
+Sent from the President's office WhatsApp, the verified number of the AiSensy project "Profecta IMS LLP" (messaging limit 2,000 a day, quality High). Each message opens by naming the President, so a recipient knows why it comes from that number. Variables are filled by the backend in the order shown; Meta does not allow a variable at the very start or end of a body.
 
-**1. `acs_survey_invite_members`** (submit as Utility; Meta may reclassify it as Marketing, which is fine)
+| Template | Category | Status (4 Dec, evening) | Script property for its API campaign |
+|---|---|---|---|
+| `acs_survey_invite_community` | Marketing | Approved | `WA_INVITE_SG` |
+| `acs_survey_invite_members` | Marketing | Rejected three times as "incorrect category"; rewording with the President | `WA_INVITE_ACS` |
+| `acs_survey_code` | Authentication | Approved | `WA_OTP` |
+| `acs_survey_reminder` | Marketing | Approved | `WA_REMIND` |
+| `acs_survey_digest` | Utility | Pending | `WA_DIGEST` (to the President only) |
+
+Footer on the invitations and reminder: `ACS Gurgaon. Reply STOP to opt out`.
+
+**`acs_survey_invite_members`** ({{1}} first name, {{2}} video link, {{3}} personal link)
 
 > Assalamu Alaikum {{1}},
+>
+> This is SAM Husaini, President of the Ahlebait Cultural Society (ACS), Gurgaon, writing from my office WhatsApp.
 >
 > Our Council's three-year term is ending, and before we hand over I would like to hear from you. Please first watch my short message: {{2}}
 >
-> Then answer the ACS Members survey on your personal link. It works on your phone only, asks once for a code sent on WhatsApp, and takes about seven minutes: {{3}}
+> Then answer the ACS Members survey on your personal link. It works on your phone only, asks once for a code sent here on WhatsApp, and takes about seven minutes: {{3}}
 >
 > The survey closes on Friday 11 December, and the findings go to the General Body Meeting on 13 December. JazakAllah Khair.
-> SAM Husaini, President, ACS Gurgaon
 
-Footer: `Reply STOP to stop messages from ACS`. Sample values: Nayyara / https://youtu.be/xxxx / https://sam-husaini.github.io/ACS/?m=ACS-ABCD2345
-
-**2. `acs_survey_invite_community`** (same category note)
+**`acs_survey_invite_community`** (same variables; approved)
 
 > Assalamu Alaikum {{1}},
 >
+> This is SAM Husaini, President of the Ahlebait Cultural Society (ACS), Gurgaon, writing from my office WhatsApp.
+>
 > You have stood with ACS at majalis, at Eid and in the Ramadan drive. Before our Council hands over, we would value your view of what ACS has meant and what would bring you closer. A short message from me: {{2}}
 >
-> Your personal link works on your phone only, asks once for a code sent on WhatsApp, and takes about five minutes. Your answers stay anonymous: {{3}}
+> Your personal link works on your phone only, asks once for a code sent here on WhatsApp, and takes about five minutes. Your answers stay anonymous: {{3}}
 >
 > The survey closes on Friday 11 December. JazakAllah Khair.
-> SAM Husaini, President, Ahlebait Cultural Society, Gurgaon
 
-Footer: `Reply STOP to stop messages from ACS`.
+**`acs_survey_code`** (Authentication; approved). Meta's fixed wording, "{{1}} is your verification code. For your security, do not share this code.", expiry 10 minutes, **Copy code** button. In the AiSensy API campaign, open "Test Campaign", copy the cURL and compare its button block with `deliverOtp_()` in `backend/Code.gs`; adjust the field names there if AiSensy's sample differs.
 
-**3. `acs_survey_code`** (Authentication category). Meta fixes the wording ("{{1}} is your verification code"); add the optional security line and a 10-minute expiry, with a **Copy code** button. In the AiSensy campaign, open "Test Campaign", copy the cURL and compare its button block with `deliverOtp_()` in `backend/Code.gs`; adjust the field names there if AiSensy's sample differs.
+**`acs_survey_reminder`** ({{1}} first name, {{2}} personal link; approved)
 
-**4. `acs_survey_reminder`** (Utility)
-
-> Assalamu Alaikum {{1}}, a gentle reminder: the ACS survey closes soon, and your view matters to the next Council. Your personal link: {{2}}
+> Assalamu Alaikum {{1}}, a gentle reminder from SAM Husaini, President of ACS Gurgaon: the survey closes on Friday 11 December, and your view matters to the next Council. Your personal link: {{2}}
 >
-> JazakAllah Khair. ACS Gurgaon
+> JazakAllah Khair.
 
-**5. `acs_survey_thanks`** (Utility, no variables) and **`acs_survey_digest`** (to SAM only: "ACS survey today. Members: {{1}}. Community: {{2}}.") are optional; v3.0 already supported them. At a 250-a-day limit, leave `WA_THANKS` unset: every thank-you uses up a message that a reminder needs.
+**`acs_survey_digest`** (to the President only; pending): "ACS survey update. Members: {{1}}. Community: {{2}}. Full view on the Council dashboard." The backend fills each as "12 of 47 (+3 today)".
+
+No thank-you template was submitted; leave `WA_THANKS` unset.
 
 ## Script properties to set in Apps Script (never in GitHub)
 
@@ -92,16 +102,16 @@ Footer: `Reply STOP to stop messages from ACS`.
 **1. Consent for the 459 community contacts.** WhatsApp's Business Messaging Policy requires that people have agreed to hear from a business before it messages them. Members are on a list they joined; most community contacts are not. Messages that people block or report lower the number's quality rating, which stops its limit from rising. The plan:
 
 - **Saturday 5 December:** post a note from the President in the community WhatsApp groups, with a tap-to-message link to the ACS business number. Anyone who taps and sends has opted in clearly, and their message opens a 24-hour window with the number.
-  > Assalamu Alaikum. On Sunday each of you will get a personal link to the ACS survey from our official WhatsApp number, +91 ________. Please save it. To receive yours, tap here and press send: https://wa.me/91XXXXXXXXXX?text=Yes%2C%20please%20send%20my%20ACS%20survey%20link . JazakAllah Khair. SAM Husaini, President
+  > Assalamu Alaikum. On Sunday each of you will get a personal link to the ACS survey from my office WhatsApp number, +91 _____ _____. Please save it. To receive yours, tap here and press send: https://wa.me/91XXXXXXXXXX?text=Yes%2C%20please%20send%20my%20ACS%20survey%20link . JazakAllah Khair. SAM Husaini, President
 - **Sunday:** members, and community contacts who opted in.
 - **Monday:** the rest of the community list, unless the President decides on opt-ins only. They have had notice, the message carries the President's name, and every message has a STOP footer.
 - Anyone who replies STOP: write "opted out" in their Codes note. The backend never messages them again, reminders included.
 
 Sending only to those who opt in is the fully compliant route and costs responses; notice with an opt-out is the practical route and carries a small risk of blocks. It is the President's call.
 
-**2. The daily limit.** A new WhatsApp business portfolio may message 250 unique people in 24 hours; it rises to 2,000 once half the limit is used with good quality over 7 days ([Meta, messaging limits](https://developers.facebook.com/documentation/business-messaging/whatsapp/upcoming-messaging-limits-changes/)). Check your current limit in AiSensy. The backend's daily cap (240 by default) counts invitations and reminders together and holds the line; see the timetable for what it means at 250.
+**2. The daily limit.** A new WhatsApp business portfolio may message 250 unique people in 24 hours; it rises to 2,000 once half the limit is used with good quality over 7 days ([Meta, messaging limits](https://developers.facebook.com/documentation/business-messaging/whatsapp/upcoming-messaging-limits-changes/)). The President's office number already has the 2,000 limit. The backend's daily cap counts invitations and reminders together and holds the line; set it to 1900.
 
-**3. Cost.** Since July 2025 Meta charges per delivered template message; marketing messages cost more than utility and authentication ([Meta, pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)). Expect about 1,000 to 1,200 messages in all (one invitation, one or two codes and up to two reminders per person). Check the INR rate card in AiSensy and top up the wallet; India billing must be in INR by 31 December 2026.
+**3. Cost.** Since July 2025 Meta charges per delivered template message; marketing messages cost more than utility and authentication ([Meta, pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)). Invitations and reminders are Marketing (about ₹1.09 each in AiSensy's rate card on 4 December); codes are Authentication (about ₹0.145). At most about 1,500 marketing and 600 code messages, so budget about ₹2,000 including GST. India billing must be in INR by 31 December 2026.
 
 ## Data care
 
