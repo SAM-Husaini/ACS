@@ -93,7 +93,9 @@ Footer on the invitations and reminder: `ACS Gurgaon. Reply STOP to opt out`.
 
 **`acs_survey_digest`** (to the President only; approved): "ACS survey update. Members: {{1}}. Community: {{2}}. Full view on the Council dashboard." The backend fills each as "12 of 47 (+3 today)".
 
-No thank-you template was submitted; leave `WA_THANKS` unset.
+**`acs_survey_thanks`** (Utility, submitted 5 December at the President's request; {{1}} greeting name). Sent once, automatically, when a counted answer arrives and sending is live; never to test rows.
+
+> Assalamu Alaikum {{1}}, JazakAllah Khair for completing the ACS survey. Your answers have reached us and remain anonymous. The findings will be shared at the General Body Meeting on Sunday 13 December.
 
 ### Video versions (President's decision, 4 December): video plays inside the message
 
@@ -135,7 +137,7 @@ Footer on both: `ACS Gurgaon. Reply STOP to opt out`.
 | `WA_OTP` | `acs_otp` (created 4 Dec, live; request format checked against `deliverOtp_()`) |
 | `WA_REMIND` | `acs_remind` (created 4 Dec, live) |
 | `WA_DIGEST`, `DIGEST_TO` | `acs_digest` (live); your own number in `DIGEST_TO` |
-| `WA_THANKS` | leave unset |
+| `WA_THANKS` | `acs_thanks` (create once `acs_survey_thanks` is approved) |
 | `VIDEO_URL` | the President's YouTube link (text invitations only) |
 | `INVITE_MEDIA_URL` | the public MP4 URL (video invitations); leave unset until both video templates are approved |
 | `CLOSE_AT` | `2026-12-11T18:30:00Z` (midnight IST, end of Friday 11 December). Keep equal to `closeAt` in `index.html` |
@@ -167,6 +169,6 @@ Names and phones live only in the Codes sheet. Keep the Sheet shared with the Pr
 
 ## How it was tested (4 December 2026)
 
-- `node --test tests/backend.test.js`: 21 tests on the backend running in an Apps Script stand-in, dummy numbers only. Covers import and phone normalisation, OTP send, cooldown, wrong codes, expiry, per-link and hourly caps, binding moving to a second phone, one answer per link, test-row isolation, close date, dry/test/live gating, the daily cap, failure retry, opt-outs, one message per phone, same-name imports, archiving the old links, the Sunday opted-in send, the five-day reminder schedule sharing the daily cap, launch status and that the public summary carries no names or phones.
+- `node --test tests/backend.test.js`: 22 tests on the backend running in an Apps Script stand-in, dummy numbers only. Covers import and phone normalisation, OTP send, cooldown, wrong codes, expiry, per-link and hourly caps, binding moving to a second phone, one answer per link, test-row isolation, close date, dry/test/live gating, the daily cap, failure retry, opt-outs, one message per phone, same-name imports, archiving the old links, the Sunday opted-in send, the thank-you message, the five-day reminder schedule sharing the daily cap, launch status and that the public summary carries no names or phones.
 - `node tests/e2e.js`: Chromium at iPhone size against the same backend, with AiSensy mocked: personal link, OTP (wrong code then right code), the full members' survey, receipt, link refused on a second phone, unverified phone kept out of the questions, launch status on the Council dashboard.
 - Not yet tested: the real AiSensy API (needs the key and approved templates), the real Apps Script runtime and a real iPhone. The test-row step on 5 December covers all three.

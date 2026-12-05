@@ -24,7 +24,7 @@
  *   WA_INVITE_ACS      AiSensy API campaign for the members' invitation   (template params: {{1}} first name, {{2}} video link, {{3}} personal link)
  *   WA_INVITE_SG       AiSensy API campaign for the community invitation  (same three params)
  *   WA_OTP             AiSensy API campaign on the Authentication template (param: the code; copy-code button carries it too)
- *   WA_REMIND, WA_THANKS, WA_DIGEST, DIGEST_TO   as in v3.0 (reminder params: {{1}} first name, {{2}} personal link)
+ *   WA_REMIND, WA_THANKS, WA_DIGEST, DIGEST_TO   as in v3.0 (reminder params: {{1}} first name, {{2}} personal link; thank-you: {{1}} greeting name)
  *   VIDEO_URL          the President's video on YouTube (text invitations: params {{1}} name, {{2}} video link, {{3}} personal link)
  *   INVITE_MEDIA_URL   public MP4 for video-header invitations; when set, VIDEO_URL is not needed and params are {{1}} name, {{2}} personal link
  *   SEND_MODE          dry (default) | test | live. "live" is the only setting that lets invitations reach real people.
@@ -258,7 +258,7 @@ function submit_(p){
   } finally { lock.releaseLock(); }
   CacheService.getScriptCache().remove('summary:' + g);
   // thank-you on WhatsApp, only once sending is live (never blocks the receipt)
-  try { if (phone && liveSends_()) { const C2 = codesIndex_(); const h2 = C2.idx[code]; if (h2 && !String(cell_(C2, h2, 'thankedAt'))) { if (sendWA_(phone, prop_('WA_THANKS'), [])) setCell_(C2.sh, C2.col, h2.row, 'thankedAt', new Date().toISOString()); } } } catch (e) {}
+  try { if (phone && liveSends_()) { const C2 = codesIndex_(); const h2 = C2.idx[code]; if (h2 && !String(cell_(C2, h2, 'thankedAt'))) { if (sendWA_(phone, prop_('WA_THANKS'), [greet_(h2.r, C2.col)], null, h2.r[C2.col.name])) setCell_(C2.sh, C2.col, h2.row, 'thankedAt', new Date().toISOString()); } } } catch (e) {}
   return out_({ ok:true, receipt: Utilities.getUuid().slice(0,8) });
 }
 
