@@ -1,0 +1,89 @@
+// A small in-memory stand-in for the Apps Script services Code.gs uses, so the backend can be tested with Node.
+// Only dummy data is ever used with it. Nothing here talks to Google or AiSensy.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const crypto = require('crypto');
+
+function makeSheet(name) {
+  const data = []; // array of rows (arrays)
+  const width = () => data.reduce((m, r) => Math.max(m, r.length), 0);
+  const sheet = {
+    name, data,
+    getName: () => name,
+    getLastRow: () => { for (let i = data.length - 1; i >= 0; i--) if (data[i].some(v => v !== '' && v != null)) return i + 1; return 0; },
+    getLastColumn: () => width(),
+    appendRow: (row) => { data.splice(sheet.getLastRow(), 0, row.slice()); return sheet; },
+    setFrozenRows: () => sheet, setColumnWidth: () => sheet,
+    clear: () => { data.length = 0; return sheet; },
+    getRange: (r, c, nr = 1, nc = 1) => makeRange(data, r, c, nr, nc),
+    getDataRange: () => makeRange(data, 1, 1, Math.max(1, data.length), Math.max(1, width())),
+  };
+  return sheet;
+}
+function makeRange(data, r, c, nr, nc) {
+  const ensure = (i) => { while (data.length < i) data.push([]); };
+  const norm = v => (typeof v === 'string' && v.startsWith("'")) ? v.slice(1) : v; // Sheets drops the text-forcing apostrophe
+  const range = {
+    getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = data[r - 1 + i] || []; const o = []; for (let j = 0; j < nc; j++) { const v = row[c - 1 + j]; o.push(v == null ? '' : v); } out.push(o); } return out; },
+    getValue: () => range.getValues()[0][0],
+    setValues: (vals) => { ensure(r - 1 + vals.length); vals.forEach((row, i) => { const t = data[r - 1 + i]; row.forEach((v, j) => { while (t.length < c - 1 + j) t.push(''); t[c - 1 + j] = norm(v); }); }); return range; },
+    setValue: (v) => range.setValues([[v]]),
+    setFontSize: () => range, setFontWeight: () => range,
+  };
+  return range;
+}
+
+function createEnv(opts = {}) {
+  const sheets = {};
+  const props = Object.assign({}, opts.props || {});
+  const cache = {}; // key -> {v, exp}
+  const fetches = [];
+  let fetchResponder = opts.fetchResponder || (() => 200);
+  let now = opts.now || null;
+  const ss = {
+    getSheetByName: (n) => sheets[n] || null,
+    insertSheet: (n) => { const sh = makeSheet(n); sh.setName = (to) => { delete sheets[sh.name]; sh.name = to; sheets[to] = sh; return sh; }; sh.getName = () => sh.name; return (sheets[n] = sh); },
+  };
+  const RealDate = Date;
+  class FakeDate extends RealDate {
+    constructor(...a) { if (a.length === 0 && now != null) super(now); else super(...a); }
+    static now() { return now != null ? now : RealDate.now(); }
+  }
+  const ctx = {
+    console, JSON, Math, Number, String, Object, Array, isNaN, parseInt, encodeURIComponent, RegExp, Error,
+    Date: FakeDate,
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, getUi: () => { throw new Error('no UI in tests'); } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
+    CacheService: { getScriptCache: () => ({
+      get: k => { const e = cache[k]; if (!e) return null; if (e.exp < FakeDate.now()) { delete cache[k]; return null; } return e.v; },
+      put: (k, v, ttl) => { cache[k] = { v: String(v), exp: FakeDate.now() + (ttl || 600) * 1000 }; },
+      remove: k => { delete cache[k]; },
+    }) },
+    LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    UrlFetchApp: { fetch: (url, o) => { const body = JSON.parse(o.payload); fetches.push({ url, body }); const code = fetchResponder(body); return { getResponseCode: () => code, getContentText: () => '{}' }; } },
+    Utilities: {
+      getUuid: () => crypto.randomUUID(),
+      DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(String(s), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
+    },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ content: s, setMimeType() { return this; }, getContent() { return this.content; } }) },
+    ScriptApp: { getProjectTriggers: () => [] },
+    Logger: { log: () => {} },
+  };
+  vm.createContext(ctx);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'backend', 'Code.gs'), 'utf8');
+  vm.runInContext(src + '\n;this.__api = { doGet, doPost, importRoster_, sendInvites_, launch_, normPhone_, normGroup_, refreshStatus, dailyReminders, summary_, council_, archiveCodes_ };', ctx);
+  const api = ctx.__api;
+  return {
+    api, sheets, props, cache, fetches,
+    setFetch: f => { fetchResponder = f; },
+    setNow: t => { now = t; },
+    get: (q) => JSON.parse(api.doGet({ parameter: q }).getContent()),
+    post: (b) => JSON.parse(api.doPost({ postData: { contents: JSON.stringify(b) } }).getContent()),
+    sheet: (n) => sheets[n],
+    rowsOf: (n) => { const s = sheets[n]; if (!s) return []; const [h, ...rest] = s.data; return rest.filter(r => r.some(v => v !== '')).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] == null ? '' : r[i]]))); },
+  };
+}
+module.exports = { createEnv };
