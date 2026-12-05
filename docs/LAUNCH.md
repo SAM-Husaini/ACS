@@ -14,18 +14,32 @@ Prepared 4 December 2026 for the President's review. Nothing in this pull reques
 | When (IST) | Step | Who |
 |---|---|---|
 | Fri 4 Dec | Templates submitted (see below). Start the AiSensy Pro trial or Basic plan (API campaigns are not on the free plan) and top up the wallet. Then create an **API campaign** for each approved template. | SAM |
-| Fri 4 Dec | Paste both cohort spreadsheets into a sheet named **Import** in the survey Google Sheet (name, phone, group, test). Group is ACS or SG. Add your own number once in each group with test = TRUE. | SAM |
+| Sat 5 Dec | Roster received and checked (see **Roster** below). Paste the prepared Import sheet into a sheet named **Import** in the survey Google Sheet, cell A1. | SAM |
 | Sat 5 Dec | Send me the YouTube link. Approve and merge this pull request (GitHub Pages publishes app v51 in about a minute). | SAM |
 | Sat 5 Dec | Paste `backend/Code.gs` into Apps Script, Deploy > Manage deployments > edit > **New version** (same URL). Set the script properties below. | SAM, or me with your go-ahead |
-| Sat 5 Dec | Post the opt-in note in the community groups (see Consent). Menu **ACS Survey > 1. Import roster**; read the result column. **2. Dry run** for each group; read SendLog. **3. Send to TEST rows only**: answer from your own phone; check the Council dashboard shows "Answered 1". Then **Install daily reminders and digest**. | SAM |
-| Sun 6 Dec, 10:00 | Set `SEND_MODE` to `live`. **4. Send LIVE**: ACS (type `SEND ACS`), then SG (type `SEND SG`). | SAM |
-| Mon 7 Dec, 10:30 | **4. Send LIVE** for SG again for the community contacts who had notice but did not opt in (see Consent). | SAM |
+| Sat 5 Dec | Post the opt-in note in the community groups (see Consent). Menu **ACS Survey > 0. Start fresh** (archives the unsent November links), then **1. Import roster**: expect added 506, rejected 0. **2. Dry run** for each group; read SendLog. **3. Send to TEST rows only**: answer from your own phone; check the Council dashboard shows "Answered 1". Then **Install daily reminders and digest**. | SAM |
+| Sun 6 Dec, 10:00 | Write `opted in` in the note column of the Codes sheet for each community contact who messaged the number. Set `SEND_MODE` to `live`. **4. Send LIVE**: ACS (type `SEND ACS`), then SG, answering **Yes** (opted in only). | SAM |
+| Mon 7 Dec, 10:30 | **4. Send LIVE** for SG, answering **No** (everyone not yet invited): the community contacts who had notice but did not opt in (see Consent). Those reached on Sunday are not sent again. | SAM |
 | Daily 10:00 | Reminders run on their own: the first two calendar days after a person's invitation, a last call on Friday. They share the daily cap with invitations, so nobody is pushed over the WhatsApp limit; anyone not reached today is reached tomorrow. | automatic |
 | Fri 11 Dec, midnight | Survey closes, in the app and on the server. | automatic |
 | Sat 12 Dec | Council dashboard: export the report and CSV; build the findings for the meeting. | SAM and me |
 | Sun 13 Dec | Findings presented at the General Body Meeting. | SAM |
 
 The sending number's limit is 2,000 a day, so set `DAILY_CAP` to `1900`: every invitation can go on Sunday and reminders never queue. At 240 (the default, for a 250 limit) 506 invitations would take three days.
+
+## Roster (received 5 December)
+
+The President's master list, cleaned on 5 December: 44 ACS members and 461 Shia Group contacts who are not ACS members. Checked here: every number is a valid Indian mobile, no number appears twice within a cohort, and no number is in both. 505 people in all.
+
+The prepared Import sheet (confidential; kept in the project's files, never in this repository) has the columns name, phone, group, test, result, greeting. **greeting** is the roster's Greeting name and is what each message opens with ("Assalamu Alaikum Aasima Zainab,"); 87 contacts with no usable name get "Brother / Sister". The President's own member row is a test row, plus one community test row on the same phone, so he receives one test of each version and is not sent the live invitation again. His own answer is stored apart as a test and not counted.
+
+Rules the backend now enforces, so each person receives each message once:
+- One invitation per phone across both groups. A phone already invited, or met earlier in the same run, is skipped and marked "not sent: phone already invited". Running a send again sends nothing new.
+- One reminder per phone per day.
+- **0. Start fresh** renames the November Codes sheet (links never sent) to an archive, so the six people removed from the members' list on 5 December are not invited. It refuses once any real invitation has gone out.
+- Two different people with the same name in one paste both get links (this was a bug: the second was dropped, which would have left 45 community contacts without a link).
+
+A run of the real roster through the backend's offline test harness gave: import added 506 (rejected 0); dry run 43 members and 461 community, plus the two test rows; 504 real invitations to 504 different phones; a second run sent nothing.
 
 **Deploy order matters: app first, then backend.** The new app works with the old backend. The old app with the new backend would leave answers stuck as "not received yet".
 
@@ -153,6 +167,6 @@ Names and phones live only in the Codes sheet. Keep the Sheet shared with the Pr
 
 ## How it was tested (4 December 2026)
 
-- `node --test tests/backend.test.js`: 17 tests on the backend running in an Apps Script stand-in, dummy numbers only. Covers import and phone normalisation, OTP send, cooldown, wrong codes, expiry, per-link and hourly caps, binding moving to a second phone, one answer per link, test-row isolation, close date, dry/test/live gating, the daily cap, failure retry, opt-outs, the five-day reminder schedule sharing the daily cap, launch status and that the public summary carries no names or phones.
+- `node --test tests/backend.test.js`: 21 tests on the backend running in an Apps Script stand-in, dummy numbers only. Covers import and phone normalisation, OTP send, cooldown, wrong codes, expiry, per-link and hourly caps, binding moving to a second phone, one answer per link, test-row isolation, close date, dry/test/live gating, the daily cap, failure retry, opt-outs, one message per phone, same-name imports, archiving the old links, the Sunday opted-in send, the five-day reminder schedule sharing the daily cap, launch status and that the public summary carries no names or phones.
 - `node tests/e2e.js`: Chromium at iPhone size against the same backend, with AiSensy mocked: personal link, OTP (wrong code then right code), the full members' survey, receipt, link refused on a second phone, unverified phone kept out of the questions, launch status on the Council dashboard.
 - Not yet tested: the real AiSensy API (needs the key and approved templates), the real Apps Script runtime and a real iPhone. The test-row step on 5 December covers all three.

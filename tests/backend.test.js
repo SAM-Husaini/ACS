@@ -27,6 +27,8 @@ function seeded(props) {
   return { env, res };
 }
 const codeOf = (env, name) => env.rowsOf('Codes').find(r => r.name === name);
+// gives the shared-phone spouse a phone of their own, for tests about other things; the one-per-phone rule has its own test
+const ownPhone = (env) => { const i = env.rowsOf('Codes').findIndex(r => r.name === 'Spouse Of Community Two'); env.sheets.Codes.data[i + 1][2] = '919000000008'; };
 
 test('phone and group normalisation', () => {
   const { api } = createEnv({ props: BASE_PROPS });
@@ -189,6 +191,7 @@ test('closing time is enforced from the script property', () => {
 
 test('invitations: dry run sends nothing; live needs SEND_MODE=live; test sends to test rows only; cap holds', () => {
   const { env } = seeded();
+  ownPhone(env);
   const n0 = env.fetches.length;
   const dry = env.api.sendInvites_('SG', 'dry');
   assert.equal(dry.attempted, 3); assert.equal(env.fetches.length, n0);
@@ -249,7 +252,7 @@ test('reminders and thank-yous stay silent unless sending is live', () => {
 });
 
 test('opted-out rows are never invited', () => {
-  const { env } = seeded();
+  const { env } = seeded(); ownPhone(env);
   const row = env.sheets.Codes.data.findIndex(r => r[1] === 'Test Community One');
   env.sheets.Codes.data[row][3] = 'Opted out (replied STOP)';
   const dry = env.api.sendInvites_('SG', 'dry');
@@ -257,7 +260,7 @@ test('opted-out rows are never invited', () => {
 });
 
 test('five-day schedule: reminder two days after the invitation, last call on the closing day, daily cap shared', () => {
-  const { env } = seeded({ CLOSE_AT: '2026-12-10T18:30:00Z', SEND_MODE: 'live', WA_REMIND: 'acs_remind', DAILY_CAP: '2' });
+  const { env } = seeded({ CLOSE_AT: '2026-12-10T18:30:00Z', SEND_MODE: 'live', WA_REMIND: 'acs_remind', DAILY_CAP: '2' }); ownPhone(env);
   const at = (s) => Date.parse(s);
   // invitations go out Sunday 6 December, 10:30 IST; cap 2 a day
   env.setNow(at('2026-12-06T05:00:00Z'));
@@ -293,4 +296,69 @@ test('video invitations: media header carries the MP4, params drop the video lin
   assert.equal(body.templateParams.length, 2);
   const none = seeded({ VIDEO_URL: '' }).env.api.sendInvites_('SG', 'dry');
   assert.match(none.error, /VIDEO_URL|INVITE_MEDIA_URL/);
+});
+
+test('each phone gets each message once: shared phones, a phone in both groups, reminders; greeting name used', () => {
+  const env = createEnv({ props: Object.assign({}, BASE_PROPS, { SEND_MODE: 'live', DAILY_CAP: '100', REMIND_AFTER_DAYS: '2' }) });
+  env.api.importRoster_();
+  [['name','phone','group','test','result','greeting'],
+   ['Syed Test Alpha', '9000000021', 'ACS', '', '', 'Test Alpha'],
+   ['Test Beta', '9000000022', 'SG', '', '', 'Brother / Sister'],
+   ['Test Beta Spouse', '9000000022', 'SG', '', '', ''],         // same phone, same group
+   ['Test Gamma', '9000000023', 'SG', '', '', ''],
+   ['President Test', '9000000021', 'SG', 'TRUE', '', ''],       // a test row may reuse a member's phone
+  ].forEach((r, i) => { env.sheets.Import.data[i] = r; });
+  const imp = env.api.importRoster_();
+  assert.equal(imp.added, 5); assert.equal(imp.movedToMembers, 0);
+  // a stray real row with the member's phone in the community list (e.g. left from an older Codes sheet)
+  env.sheets.Codes.data.push(['SG-STRAY001', 'Stray Copy', '919000000021', '', 'SG']);
+  const dry = env.api.sendInvites_('SG', 'dry');
+  assert.equal(dry.attempted, 3); assert.equal(dry.duplicates, 1);           // Beta, Gamma, Stray; spouse skipped
+  const a = env.api.sendInvites_('ACS', 'live'); assert.equal(a.sent, 1);
+  assert.equal(env.fetches.at(-1).body.templateParams[0], 'Test Alpha');   // greeting name, not "Syed"
+  const s = env.api.sendInvites_('SG', 'live');
+  assert.equal(s.sent, 2); assert.equal(s.duplicates, 2);                   // spouse (shared) and stray (already a member)
+  const dests = env.fetches.filter(f => /invite/.test(f.body.campaignName)).map(f => f.body.destination);
+  assert.equal(new Set(dests).size, dests.length);                         // no phone invited twice
+  assert.equal(env.fetches.find(f => f.body.destination === '919000000022').body.templateParams[0], 'Brother / Sister');
+  assert.match(env.rowsOf('Codes').find(r => r.name === 'Stray Copy').sendStatus, /already invited/);
+  // running again sends nothing
+  const n = env.fetches.length; env.api.sendInvites_('SG', 'live'); env.api.sendInvites_('ACS', 'live'); assert.equal(env.fetches.length, n);
+  // the test row still gets its one test message
+  assert.equal(env.api.sendInvites_('SG', 'test').sent, 1);
+});
+
+test('archive: starts a fresh Codes sheet, but never after a real invitation has gone out', () => {
+  const { env } = seeded();
+  const r = env.api.archiveCodes_();
+  assert.equal(r.archived, 7); assert.ok(env.sheets[r.name]); assert.ok(!env.sheets.Codes);
+  const again = env.api.importRoster_(); assert.equal(again.added, 7);     // new links for everyone
+  env.props.SEND_MODE = 'live'; env.api.sendInvites_('ACS', 'live');
+  const refused = env.api.archiveCodes_(); assert.match(refused.error, /already been sent/); assert.ok(env.sheets.Codes);
+});
+
+test('import: two different people with the same name in one paste both get links; an exact repeat does not', () => {
+  const env = createEnv({ props: BASE_PROPS });
+  env.api.importRoster_();
+  [['name','phone','group','test','result','greeting'],
+   ['Abbas', '9000000031', 'SG', '', '', ''],
+   ['Abbas', '9000000032', 'SG', '', '', ''],   // a different Abbas
+   ['Abbas', '9000000031', 'SG', '', '', ''],   // the first Abbas pasted twice
+  ].forEach((r, i) => { env.sheets.Import.data[i] = r; });
+  const r = env.api.importRoster_();
+  assert.equal(r.added, 2); assert.equal(r.unchanged, 1); assert.equal(r.updated, 0);
+  const rows = env.rowsOf('Codes').filter(x => x.name === 'Abbas');
+  assert.deepEqual(rows.map(x => x.phone).sort(), ['919000000031', '919000000032']);
+  assert.ok(rows.every(x => /^SG-/.test(x.code)));
+});
+
+test('Sunday then Monday: opted-in community rows first, the rest next run, nobody twice', () => {
+  const { env } = seeded({ SEND_MODE: 'live' }); ownPhone(env);
+  const i = env.rowsOf('Codes').findIndex(r => r.name === 'Test Community Two'); env.sheets.Codes.data[i + 1][3] = 'Opted in 5 Dec';
+  const sun = env.api.sendInvites_('SG', 'live', { optedInOnly: true });
+  assert.equal(sun.sent, 1); assert.equal(env.fetches.at(-1).body.destination, '919000000004');
+  const mon = env.api.sendInvites_('SG', 'live');
+  assert.equal(mon.sent, 2);
+  const dests = env.fetches.filter(f => f.body.campaignName === 'acs_invite_community').map(f => f.body.destination);
+  assert.equal(new Set(dests).size, dests.length);
 });

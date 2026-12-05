@@ -6,7 +6,7 @@
  *   1. OTP on WhatsApp. A personal link opens the story for anyone, but answering needs a 6-digit code sent by WhatsApp to the
  *      phone number held for that link. Verifying binds the link to that phone's browser with a session token; the answer is
  *      accepted only with that token. One answer per link, as before.
- *   2. Roster import. Paste name | phone | group into the "Import" sheet and run the menu: phones are checked and put in
+ *   2. Roster import. Paste name | phone | group (| test | result | greeting) into the "Import" sheet and run the menu: phones are checked and put in
  *      international form, duplicates are caught, existing links keep their codes, new people get new codes.
  *   3. Invitations through AiSensy, per group, in three modes: dry run (nothing is sent), test (rows marked test only) and live
  *      (only when the script property SEND_MODE is "live"). A daily cap keeps sends inside the WhatsApp messaging limit.
@@ -41,7 +41,8 @@
  *   Events                     at | cid | event | idx | g   (anonymous open/start/q/sent pings for the drop-off funnel)
  *   Codes                      one row per person: code | name | phone | note | group | sentAt | boundCid | boundAt | usedAt |
  *                              remindedAt | reminded2At | thankedAt | verifiedAt | sessHash | otpCount | otpLastAt | sendStatus | sendError | test
- *   Import                     name | phone | group | test | result   (paste here, then menu > Import roster)
+ *   Import                     name | phone | group | test | result | greeting   (paste here, then menu > Import roster)
+ *                              greeting: the name a message opens with ("Assalamu Alaikum <greeting>,"); blank = first word of name
  *   SendLog                    at | code | group | mode | campaign | status | detail   (every invitation attempt; the API key is never logged)
  *   TestOTP                    at | code | otp   (OTP_MODE=test only, test rows only)
  *   Status, Dashboard          written by the menu
@@ -58,8 +59,8 @@ const GROUPS = {
   SG:  { sheet: 'Responses_SG', qids: ['s01','s02','s03','s04','s05','s06','s07','s08','s09','s10','s11','s12','s13','s14'], multi: { s02:1, s08:1, s10:1, s11:1, s12:1, s13:1, s14:1 }, open: 's15', openCols: ['s15_keep','s15_start'], tail: ['age','gender','years','name','cid','code','ua'], years: true, label: 'Shia Community, Gurgaon' }
 };
 const EHEADER = ['at','cid','event','idx','g'];
-const CHEADER = ['code','name','phone','note','group','sentAt','boundCid','boundAt','usedAt','remindedAt','reminded2At','thankedAt','verifiedAt','sessHash','otpCount','otpLastAt','sendStatus','sendError','test'];
-const IHEADER = ['name','phone','group','test','result'];
+const CHEADER = ['code','name','phone','note','group','sentAt','boundCid','boundAt','usedAt','remindedAt','reminded2At','thankedAt','verifiedAt','sessHash','otpCount','otpLastAt','sendStatus','sendError','test','greeting'];
+const IHEADER = ['name','phone','group','test','result','greeting'];
 const LHEADER = ['at','code','group','mode','campaign','status','detail'];
 const OTP_TTL_SEC = 600, OTP_COOLDOWN_SEC = 60, OTP_MAX_PER_LINK = 6, OTP_MAX_TRIES = 5;
 
@@ -86,6 +87,8 @@ function randHex_(n){ let s = ''; while (s.length < n) s += Utilities.getUuid().
 function randInt_(max){ return parseInt(randHex_(12), 16) % max; } // uuid-based, not Math.random
 function maskPhone_(p){ const d = String(p||'').replace(/\D/g,''); if (d.length < 4) return ''; return '•••• ' + d.slice(-4, -2) + ' ' + d.slice(-2); }
 function firstName_(n){ const s = String(n||'').trim().split(/\s+/)[0] || ''; return s || 'Salaam'; }
+/** The name a message opens with: the Greeting name from the roster when there is one, else the first word of the name. */
+function greet_(r, col){ const g = col.greeting == null ? '' : String(r[col.greeting]||'').trim(); return g || firstName_(r[col.name]); }
 
 /* ---------- Codes: one row per personal link ---------- */
 function codesIndex_(){ // { code: {row, r} }
@@ -366,15 +369,22 @@ function sendInvites_(g, mode, opts){
   const video = prop_('VIDEO_URL'); if (!video && !mediaUrl) { result.error = 'Set VIDEO_URL (text invitations) or INVITE_MEDIA_URL (video invitations).'; return result; }
   const C = codesIndex_(); const log = sheet_(SENDLOG, LHEADER); const logRows = [];
   let budget = mode === 'live' ? Math.max(0, dailyCap_() - recentContacts_(C)) : 1e9; const deadline = Date.now() + (opts.maxMs || 270000);
+  // One invitation per phone: a real phone already invited in either group, or met earlier in this run, is not sent again.
+  // Test rows are kept apart (keyed by group) so the President can receive one test of each version.
+  const pkey = (r, ph) => (truthy_(r[C.col.test]) ? 'test|' + grp_(r[C.col.group]) + '|' : '') + ph;
+  const invited = {}; C.rows.forEach(r => { const ph = String(r[C.col.phone]||'').replace(/\D/g,''); if (ph && String(r[C.col.sentAt]||'')) invited[pkey(r, ph)] = 1; });
   C.rows.forEach((r, i) => {
     const code = String(r[C.col.code]||''); if (!code || grp_(r[C.col.group]) !== g) return;
     const isTest = truthy_(r[C.col.test]);
     if ((mode === 'test') !== isTest) return;  // dry and live: real rows only; test: test rows only
     if (String(r[C.col.sentAt]||'') || String(r[C.col.usedAt]||'')) { result.skipped++; return; }
     if (/opt.?out|stop|do not contact/i.test(String(r[C.col.note]||''))) { result.skipped++; return; } // honour opt-outs written in the note column
+    if (opts.optedInOnly && !/opted.?in/i.test(String(r[C.col.note]||''))) return; // Sunday: only those who opted in; the rest wait for the next run
     const phone = String(r[C.col.phone]||'').replace(/\D/g,''); if (phone.length < 10) { result.skipped++; return; }
+    if (invited[pkey(r, phone)]) { result.skipped++; result.duplicates = (result.duplicates || 0) + 1; if (mode !== 'dry') { setCell_(C.sh, C.col, i+2, 'sendStatus', 'not sent: phone already invited'); } return; }
+    invited[pkey(r, phone)] = 1;
     if (budget <= 0 || Date.now() > deadline) { result.capped = true; result.remaining++; return; }
-    const params = mediaUrl ? [firstName_(r[C.col.name]), link_(code)] : [firstName_(r[C.col.name]), video, link_(code)];
+    const params = mediaUrl ? [greet_(r, C.col), link_(code)] : [greet_(r, C.col), video, link_(code)];
     result.attempted++; budget--;
     if (mode === 'dry') {
       if (result.previews.length < 5) result.previews.push({ code, to: maskPhone_(phone), params });
@@ -403,7 +413,7 @@ function dailyReminders(){
   const C = codesIndex_(); const now = Date.now(); const today = istDay_(now);
   const lastCall = today === istDay_(Date.parse(closeAt_()) - 1);  // the closing day, in IST
   const after = Number(prop_('REMIND_AFTER_DAYS')) || 2;
-  let budget = Math.max(0, dailyCap_() - recentContacts_(C));
+  let budget = Math.max(0, dailyCap_() - recentContacts_(C)); const seenPhone = {};
   C.rows.forEach((r,i) => {
     const code = String(r[C.col.code]||''), phone = String(r[C.col.phone]||''), sent = String(r[C.col.sentAt]||''); if (!code || !phone || !sent || truthy_(r[C.col.test])) return;
     if (String(r[C.col.usedAt]||'') || /opt.?out|stop|do not contact/i.test(String(r[C.col.note]||''))) return;
@@ -411,8 +421,9 @@ function dailyReminders(){
     const due1 = !r1 && today - istDay_(Date.parse(sent)) >= after;
     const due2 = lastCall && r1 && !r2 && istDay_(Date.parse(r1)) < today;
     if (!due1 && !due2) return;
+    const ph = phone.replace(/\D/g,''); if (seenPhone[ph]) return; seenPhone[ph] = 1; // one reminder per phone per day
     if (budget <= 0) { out.deferred++; return; }
-    const name = firstName_(r[C.col.name]);
+    const name = greet_(r, C.col);
     if (sendWA_(phone, prop_('WA_REMIND'), [name, link_(code)], null, name)) { budget--; setCell_(C.sh, C.col, i+2, due1 ? 'remindedAt' : 'reminded2At', new Date().toISOString()); due1 ? out.reminded++ : out.lastCall++; }
   });
   return out;
@@ -464,39 +475,53 @@ function importRoster_(){
   const icol = colIndex_(im); const rows = im.getRange(2,1,last-1,im.getLastColumn()).getValues();
   const C = codesIndex_(); const col = C.col; const seen = {}; Object.keys(C.idx).forEach(k => seen[k] = 1);
   const byPhone = {}, byName = {}; // key: group|phone, group|name  -> sheet row number
-  const memberPhones = {};
+  const memberPhones = {}; const known = {}; // sheet row number -> { name, phone, code }, for rows on the sheet and rows added in this run
   C.rows.forEach((r,i) => { const g = grp_(r[col.group]); const ph = String(r[col.phone]||'').replace(/\D/g,''); const nm = String(r[col.name]||'').trim().toLowerCase();
+    known[i+2] = { name: nm, phone: ph, code: String(r[col.code]||'') };
     if (ph) { (byPhone[g + '|' + ph] = byPhone[g + '|' + ph] || []).push(i+2); if (g === 'ACS') memberPhones[ph] = 1; }
     if (nm) byName[g + '|' + nm] = i+2; });
   // members' phones in this import count too, whatever the row order
   rows.forEach(r => { if (normGroup_(r[icol.group]) === 'ACS') { const p = normPhone_(r[icol.phone]); if (p.ok) memberPhones[p.phone] = 1; } });
   const results = []; const appends = [];
   rows.forEach(r => {
-    const name = String(r[icol.name]||'').trim(); const g = normGroup_(r[icol.group]); const p = normPhone_(r[icol.phone]); const test = truthy_(r[icol.test]);
+    const name = String(r[icol.name]||'').trim(); const g = normGroup_(r[icol.group]); const p = normPhone_(r[icol.phone]); const test = truthy_(r[icol.test]); const greeting = icol.greeting == null ? '' : String(r[icol.greeting]||'').trim();
     if (!name && !String(r[icol.phone]||'').trim()) { results.push(['']); return; }
     if (!name) { res.rejected++; results.push(['rejected: no name']); return; }
     if (!g) { res.rejected++; results.push(['rejected: group must be ACS or SG']); return; }
     if (!p.ok) { res.rejected++; results.push(['rejected: ' + p.why]); return; }
-    if (g === 'SG' && memberPhones[p.phone]) { res.movedToMembers++; results.push(['skipped: this phone is on the members\' list']); return; }
+    if (g === 'SG' && memberPhones[p.phone] && !test) { res.movedToMembers++; results.push(['skipped: this phone is on the members\' list']); return; }
     const nk = g + '|' + name.toLowerCase(); const pk = g + '|' + p.phone;
-    const samePhone = (byPhone[pk] || []).filter(rn => String(C.sh.getRange(rn, col.name+1).getValue()).trim().toLowerCase() === name.toLowerCase());
-    if (samePhone.length) { res.unchanged++; results.push(['already there: ' + C.sh.getRange(samePhone[0], col.code+1).getValue()]); return; }
+    const samePhone = (byPhone[pk] || []).filter(rn => known[rn].name === name.toLowerCase());
+    if (samePhone.length) { const rn0 = samePhone[0]; if (rn0 <= C.rows.length + 1 && greeting && col.greeting != null) C.sh.getRange(rn0, col.greeting+1).setValue(greeting);
+      res.unchanged++; results.push(['already there: ' + known[rn0].code]); return; }
     const nameRow = byName[nk];
-    if (nameRow && !String(C.sh.getRange(nameRow, col.phone+1).getValue()).replace(/\D/g,'')) {
-      C.sh.getRange(nameRow, col.phone+1).setValue("'" + p.phone); if (test) setCell_(C.sh, col, nameRow, 'test', true);
-      (byPhone[pk] = byPhone[pk] || []).push(nameRow); res.updated++;
-      results.push(['phone added to existing link ' + C.sh.getRange(nameRow, col.code+1).getValue()]); return;
+    if (nameRow && nameRow <= C.rows.length + 1 && !known[nameRow].phone) { // an older link held by name only (rows added in this run always have a phone)
+      C.sh.getRange(nameRow, col.phone+1).setValue("'" + p.phone); if (greeting && col.greeting != null) C.sh.getRange(nameRow, col.greeting+1).setValue(greeting); if (test) setCell_(C.sh, col, nameRow, 'test', true);
+      known[nameRow].phone = p.phone; (byPhone[pk] = byPhone[pk] || []).push(nameRow); res.updated++;
+      results.push(['phone added to existing link ' + known[nameRow].code]); return;
     }
     const shared = (byPhone[pk] || []).length > 0; if (shared) res.sharedPhone++;
     let code; do { code = newCode_(g); } while (seen[code]); seen[code] = 1;
-    const row = CHEADER.map(h => h === 'code' ? code : h === 'name' ? name : h === 'phone' ? "'" + p.phone : h === 'group' ? g : h === 'test' ? (test ? true : '') : h === 'note' ? (p.intl ? 'international number' : '') : '');
-    appends.push(row); const rn = C.rows.length + 1 + appends.length;
+    const row = CHEADER.map(h => h === 'code' ? code : h === 'name' ? name : h === 'phone' ? "'" + p.phone : h === 'group' ? g : h === 'test' ? (test ? true : '') : h === 'greeting' ? greeting : h === 'note' ? (p.intl ? 'international number' : '') : '');
+    appends.push(row); const rn = C.rows.length + 1 + appends.length; known[rn] = { name: name.toLowerCase(), phone: p.phone, code };
     (byPhone[pk] = byPhone[pk] || []).push(rn); byName[nk] = rn; if (g === 'ACS') memberPhones[p.phone] = 1;
     res.added++; results.push(['added ' + code + (shared ? ' (shares a phone with another person in this group)' : '') + (p.intl ? ' (international number)' : '')]);
   });
   if (appends.length) C.sh.getRange(C.rows.length + 2, 1, appends.length, CHEADER.length).setValues(appends);
   im.getRange(2, icol.result + 1, results.length, 1).setValues(results);
   return res;
+}
+
+/**
+ * Starts the roster afresh: renames the Codes sheet to "Codes archive <date>" so the next import builds new links from the
+ * Import sheet alone. Refuses once any real invitation has been sent, so a live link can never be orphaned.
+ */
+function archiveCodes_(){
+  const ss = ss_(); const sh = ss.getSheetByName(CODES); if (!sh) return { archived: 0 };
+  const C = codesIndex_(); const sent = C.rows.filter(r => !truthy_(r[C.col.test]) && String(r[C.col.sentAt]||'')).length;
+  if (sent) return { error: sent + ' invitation(s) have already been sent from this sheet, so nothing was archived.' };
+  let name = 'Codes archive ' + new Date().toISOString().slice(0,10); let k = 2; while (ss.getSheetByName(name)) name = 'Codes archive ' + new Date().toISOString().slice(0,10) + ' (' + (k++) + ')';
+  sh.setName(name); return { archived: C.rows.filter(r => r[C.col.code]).length, name };
 }
 
 /** Fills blank codes on the Codes sheet. Group column decides the prefix (blank = ACS). */
@@ -528,6 +553,7 @@ function refreshStatus(){
 /* ---------- menu (wrappers around the functions above; each asks before it does anything that reaches a phone) ---------- */
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('ACS Survey')
+    .addItem('0. Start fresh: archive the old links (before the first import only)', 'menuArchive')
     .addItem('1. Import roster from the Import sheet', 'menuImport')
     .addItem('2. Dry run: preview invitations (sends nothing)', 'menuDryRun')
     .addItem('3. Send invitations to TEST rows only', 'menuSendTest')
@@ -543,16 +569,19 @@ function askGroup_(ui, title){
   const r = ui.prompt(title, 'Type ACS for members or SG for the Shia Community list.', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return ''; const g = String(r.getResponseText()).trim().toUpperCase(); return GROUPS[g] ? g : '';
 }
-function report_(r){ return r.error ? 'Stopped: ' + r.error : (r.mode === 'dry' ? 'Would send ' : 'Sent ') + (r.mode === 'dry' ? r.attempted : r.sent) + ', failed ' + r.failed + ', skipped ' + r.skipped + (r.capped ? ', left for later (cap or time) ' + r.remaining : '') + '.' + (r.previews.length ? '\n\nFirst message: ' + r.previews[0].to + '\n' + r.previews[0].params.join('\n') : ''); }
+function report_(r){ return r.error ? 'Stopped: ' + r.error : (r.mode === 'dry' ? 'Would send ' : 'Sent ') + (r.mode === 'dry' ? r.attempted : r.sent) + ', failed ' + r.failed + ', skipped ' + r.skipped + (r.duplicates ? ' (of which ' + r.duplicates + ' because the phone was already invited)' : '') + (r.capped ? ', left for later (cap or time) ' + r.remaining : '') + '.' + (r.previews.length ? '\n\nFirst message: ' + r.previews[0].to + '\n' + r.previews[0].params.join('\n') : ''); }
+function menuArchive(){ const ui = SpreadsheetApp.getUi(); if (ui.alert('Archive the old links?', 'The Codes sheet is renamed to an archive and the next import makes new personal links for everyone on the Import sheet. Do this once, before the first import, and never after invitations have gone out.', ui.ButtonSet.YES_NO) !== ui.Button.YES) return; const r = archiveCodes_(); ui.alert('Archive', r.error ? 'Stopped: ' + r.error : 'Archived ' + r.archived + ' old links as "' + (r.name || 'nothing to archive') + '". Now run 1. Import roster.', ui.ButtonSet.OK); }
 function menuImport(){ const ui = SpreadsheetApp.getUi(); const r = importRoster_(); ui.alert('Import done', 'Added ' + r.added + ', phone filled on existing ' + r.updated + ', already there ' + r.unchanged + ', rejected ' + r.rejected + ', members removed from the community list ' + r.movedToMembers + ', shared phones ' + r.sharedPhone + '.\nSee the result column in Import.', ui.ButtonSet.OK); refreshStatus(); }
 function menuDryRun(){ const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'Dry run for which group?'); if (!g) return; ui.alert('Dry run, ' + g, report_(sendInvites_(g, 'dry')) + '\n\nEvery message is listed in SendLog.', ui.ButtonSet.OK); }
 function menuSendTest(){ const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'Send to TEST rows of which group?'); if (!g) return; ui.alert('Test send, ' + g, report_(sendInvites_(g, 'test')), ui.ButtonSet.OK); refreshStatus(); }
 function menuSendLive(){
   const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'LIVE send: which group?'); if (!g) return;
-  const dry = sendInvites_(g, 'dry'); if (dry.error) { ui.alert(dry.error); return; }
+  const opts = {};
+  if (g === 'SG') { const b = ui.alert('Who in the community list?', 'YES: only rows with "opted in" in the note column (Sunday).\nNO: everyone not yet invited (Monday).', ui.ButtonSet.YES_NO_CANCEL); if (b === ui.Button.CANCEL) return; opts.optedInOnly = b === ui.Button.YES; }
+  const dry = sendInvites_(g, 'dry', opts); if (dry.error) { ui.alert(dry.error); return; }
   const r = ui.prompt('LIVE send to real people', 'This sends ' + dry.attempted + ' WhatsApp invitations to the ' + GROUPS[g].label + ' list (up to the daily cap). It cannot be recalled. Type SEND ' + g + ' to go ahead.', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK || String(r.getResponseText()).trim() !== 'SEND ' + g) { ui.alert('Nothing was sent.'); return; }
-  ui.alert('Live send, ' + g, report_(sendInvites_(g, 'live')), ui.ButtonSet.OK); refreshStatus();
+  ui.alert('Live send, ' + g, report_(sendInvites_(g, 'live', opts)), ui.ButtonSet.OK); refreshStatus();
 }
 
 /** Writes the Dashboard sheet: both groups, counts and shares per question. */

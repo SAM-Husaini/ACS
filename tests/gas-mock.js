@@ -44,7 +44,7 @@ function createEnv(opts = {}) {
   let now = opts.now || null;
   const ss = {
     getSheetByName: (n) => sheets[n] || null,
-    insertSheet: (n) => (sheets[n] = makeSheet(n)),
+    insertSheet: (n) => { const sh = makeSheet(n); sh.setName = (to) => { delete sheets[sh.name]; sh.name = to; sheets[to] = sh; return sh; }; sh.getName = () => sh.name; return (sheets[n] = sh); },
   };
   const RealDate = Date;
   class FakeDate extends RealDate {
@@ -74,7 +74,7 @@ function createEnv(opts = {}) {
   };
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, '..', 'backend', 'Code.gs'), 'utf8');
-  vm.runInContext(src + '\n;this.__api = { doGet, doPost, importRoster_, sendInvites_, launch_, normPhone_, normGroup_, refreshStatus, dailyReminders, summary_, council_ };', ctx);
+  vm.runInContext(src + '\n;this.__api = { doGet, doPost, importRoster_, sendInvites_, launch_, normPhone_, normGroup_, refreshStatus, dailyReminders, summary_, council_, archiveCodes_ };', ctx);
   const api = ctx.__api;
   return {
     api, sheets, props, cache, fetches,
