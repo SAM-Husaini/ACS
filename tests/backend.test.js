@@ -381,3 +381,58 @@ test('thank-you on WhatsApp after a counted answer: once, with the greeting name
   const v2 = off.post({ action: 'otp_verify', code: c2, cid: 'p', otp: o2 }); off.post({ code: c2, cid: 'p', sess: v2.sess, answers: { q01: 'Satisfied' } });
   assert.ok(!off.fetches.some(f => f.body.campaignName === 'acs_thanks'));
 });
+
+test('v4.1 run limit: a live send stops before Apps Script\'s 6 minutes, saves as it goes, and a re-run sends only the rest', () => {
+  const { env } = seeded({ SEND_MODE: 'live', INVITE_MEDIA_URL: 'https://example.test/ACS/media/president.mp4' }); ownPhone(env);
+  env.setNow(Date.parse('2026-12-06T04:30:00Z'));
+  env.setFetch(() => { env.advance(200 * 1000); return 200; }); // each send takes 200 s here, so only two fit in 5 minutes
+  const r1 = env.api.sendInvites_('SG', 'live');
+  assert.equal(r1.sent, 2); assert.equal(r1.capped, true); assert.equal(r1.remaining, 1);
+  assert.ok(env.flushes.n > 0);
+  assert.equal(env.rowsOf('SendLog').filter(r => r.mode === 'live').length, 2);
+  assert.equal(env.rowsOf('Codes').filter(r => r.group === 'SG' && r.sentAt && !r.test).length, 2);
+  env.newRun(); env.setFetch(() => 200);
+  const r2 = env.api.sendInvites_('SG', 'live');
+  assert.equal(r2.sent, 1); assert.equal(r2.capped, false);
+  const phones = env.fetches.filter(f => /invite/.test(f.body.campaignName)).map(f => f.body.destination);
+  assert.equal(phones.length, 3); assert.equal(new Set(phones).size, 3); // nobody twice
+  // time spent in the menu's dialogs counts against the same limit
+  const { env: e2 } = seeded({ SEND_MODE: 'live', INVITE_MEDIA_URL: 'https://example.test/ACS/media/president.mp4' }); ownPhone(e2);
+  e2.setNow(Date.parse('2026-12-06T04:30:00Z'));
+  e2.advance(280 * 1000); // SAM reading and typing SEND SG
+  e2.setFetch(() => { e2.advance(30 * 1000); return 200; });
+  const r3 = e2.api.sendInvites_('SG', 'live');
+  assert.equal(r3.sent, 1); assert.equal(r3.remaining, 2);
+});
+
+test('v4.1 reminders that do not fit in one run carry on a minute later, and nobody gets two', () => {
+  const { env } = seeded({ SEND_MODE: 'live', WA_REMIND: 'acs_remind' }); ownPhone(env);
+  const gi = env.sheets.Codes.data[0].indexOf('greeting'); const ri = env.rowsOf('Codes').findIndex(r => r.name === 'Test Community One');
+  env.sheets.Codes.data[ri + 1][gi] = 'Brother / Sister';
+  env.setNow(Date.parse('2026-12-06T04:30:00Z'));
+  assert.equal(env.api.sendInvites_('SG', 'live').sent, 3);
+  env.setNow(Date.parse('2026-12-08T04:30:00Z')); // Tuesday 10:00 IST
+  env.setFetch(() => { env.advance(200 * 1000); return 200; });
+  const t1 = env.api.dailyReminders();
+  assert.equal(t1.reminded, 2); assert.equal(t1.more, 1);
+  const more = env.triggers.filter(t => t.fn === 'dailyRemindersMore');
+  assert.equal(more.length, 1); assert.equal(more[0].spec.after, 60000);
+  env.setNow(Date.parse('2026-12-08T04:47:00Z')); env.setFetch(() => 200);
+  const t2 = env.api.dailyRemindersMore();
+  assert.equal(t2.reminded, 1); assert.equal(t2.more, 0);
+  assert.equal(env.triggers.filter(t => t.fn === 'dailyRemindersMore').length, 0);
+  const sent = env.fetches.filter(f => f.body.campaignName === 'acs_remind');
+  assert.equal(sent.length, 3); assert.equal(new Set(sent.map(f => f.body.destination)).size, 3);
+  const bs = sent.find(f => f.body.templateParams[0] === 'Brother / Sister');
+  assert.ok(bs); assert.equal(bs.body.userName, 'Test'); // the message opens with the greeting; the AiSensy contact keeps the person's name
+  env.setNow(Date.parse('2026-12-08T05:00:00Z'));
+  assert.equal(env.api.dailyReminders().reminded, 0); // a third run the same day sends nothing
+});
+
+test('v4.1 installTriggers: one daily reminder run at 10:00 IST and one digest at 21:00 IST, however often it is run', () => {
+  const env = createEnv({ props: BASE_PROPS });
+  env.api.installTriggers(); env.api.installTriggers();
+  const t = env.triggers.map(x => x.fn + '@' + x.spec.atHour + ' ' + x.spec.tz).sort();
+  assert.deepEqual(t, ['dailyReminders@10 Asia/Kolkata', 'nightlyDigest@21 Asia/Kolkata']);
+});
+

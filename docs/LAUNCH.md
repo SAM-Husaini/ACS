@@ -1,4 +1,4 @@
-# ACS Surveys 2026: WhatsApp launch runbook (v51 app, v4.0 backend)
+# ACS Surveys 2026: WhatsApp launch runbook (v51 app, v4.1 backend)
 
 Prepared 4 December 2026 for the President's review. Nothing in this pull request sends a message or changes the live site until it is merged and the backend is pasted into Apps Script.
 
@@ -18,9 +18,9 @@ Prepared 4 December 2026 for the President's review. Nothing in this pull reques
 | Sat 5 Dec | Send me the YouTube link. Approve and merge this pull request (GitHub Pages publishes app v51 in about a minute). | SAM |
 | Sat 5 Dec | Paste `backend/Code.gs` into Apps Script, Deploy > Manage deployments > edit > **New version** (same URL). Set the script properties below. | SAM, or me with your go-ahead |
 | Sat 5 Dec | Post the opt-in note in the community groups (see Consent). Menu **ACS Survey > 0. Start fresh** (archives the unsent November links), then **1. Import roster**: expect added 507, rejected 0, one shared phone (the President's test row). **2. Dry run** for each group; read SendLog. **3. Send to TEST rows only**: answer from your own phone; check the Council dashboard shows "Answered 1". Then **Install daily reminders and digest**. | SAM |
-| Sun 6 Dec, 10:00 | Write `opted in` in the note column of the Codes sheet for each community contact who messaged the number. Set `SEND_MODE` to `live`. **4. Send LIVE**: ACS (type `SEND ACS`), then SG, answering **Yes** (opted in only). | SAM |
-| Mon 7 Dec, 10:30 | **4. Send LIVE** for SG, answering **No** (everyone not yet invited): the community contacts who had notice but did not opt in (see Consent). Those reached on Sunday are not sent again. | SAM |
-| Daily 10:00 | Reminders run on their own: the first two calendar days after a person's invitation, a last call on Friday. They share the daily cap with invitations, so nobody is pushed over the WhatsApp limit; anyone not reached today is reached tomorrow. | automatic |
+| Sun 6 Dec, before 10:00 | Members' video template approved: create API campaign `acs_invite_acs_v` on it, set `WA_INVITE_ACS` to `acs_invite_acs_v`, **3. Send to TEST rows only** for ACS and check it on the President's phone. Clear the test pings from the **Events** sheet (rows 2 onwards; they come from the President's test opens and would show in the funnel). Check **Status**: ACS 44, SG 461, nothing sent. | me, with the President's go-ahead |
+| Sun 6 Dec, 10:00 | Set `SEND_MODE` to `live`. **4. Send LIVE**: ACS (type `SEND ACS`), then SG, answering **No** (everyone not yet invited; the President decided on 5 December that all 461 go on Sunday). A run stops itself at five minutes, so the SG send needs about two runs: when the result says "left for later", run **4** again with the same answers. Nobody is sent twice. | me, with the President's go-ahead |
+| Daily 10:00 | Reminders run on their own (once **Install daily reminders and digest** has been run): the first two calendar days after a person's invitation, a last call on Friday. If a day's reminders do not fit in one five-minute run, the rest go a minute later by themselves. They share the daily cap with invitations, so nobody is pushed over the WhatsApp limit; anyone not reached today is reached tomorrow. | automatic |
 | Fri 11 Dec, midnight | Survey closes, in the app and on the server. | automatic |
 | Sat 12 Dec | Council dashboard: export the report and CSV; build the findings for the meeting. | SAM and me |
 | Sun 13 Dec | Findings presented at the General Body Meeting. | SAM |
@@ -132,19 +132,20 @@ Footer on both: `ACS Gurgaon. Reply STOP to opt out`.
 | Property | Value |
 |---|---|
 | `WA_KEY` | AiSensy API key (Manage > API Key) |
-| `WA_INVITE_SG` | `acs_invite_sg` (API campaign created 4 Dec, live) |
-| `WA_INVITE_ACS` | `acs_invite_acs` (live) |
+| `WA_INVITE_SG` | `acs_invite_sg_v` (video template, live) |
+| `WA_INVITE_ACS` | `acs_invite_acs_v`, created on whichever members' video template Meta approves first. Not the text campaign `acs_invite_acs`: the President ruled out the link-only version on 5 December |
 | `WA_OTP` | `acs_otp` (created 4 Dec, live; request format checked against `deliverOtp_()`) |
 | `WA_REMIND` | `acs_remind` (created 4 Dec, live) |
 | `WA_DIGEST`, `DIGEST_TO` | `acs_digest` (live); your own number in `DIGEST_TO` |
 | `WA_THANKS` | `acs_thanks` (create once `acs_survey_thanks` is approved) |
 | `VIDEO_URL` | the President's YouTube link (text invitations only) |
-| `INVITE_MEDIA_URL` | the public MP4 URL (video invitations); leave unset until both video templates are approved |
+| `INVITE_MEDIA_URL` | `https://sam-husaini.github.io/ACS/media/acs-president-message.mp4` (set 5 Dec; both invitations carry the video) |
 | `CLOSE_AT` | `2026-12-11T18:30:00Z` (midnight IST, end of Friday 11 December). Keep equal to `closeAt` in `index.html` |
 | `SEND_MODE` | `dry` until launch, then `live` |
 | `OTP_MODE` | `aisensy` (leave unset). `test` is for rehearsals without AiSensy |
 | `DAILY_CAP` | people messaged per rolling 24 hours, invitations and reminders together: `240` (default) at the 250 limit, `1900` at 2,000 |
 | `REMIND_AFTER_DAYS` | `2` (default) |
+| `OTP_HOURLY_CAP` | `600` (the v4.1 default). Codes sent per clock hour across everyone; 150 was too low for 505 invitations landing at 10:00 |
 | `APP_URL`, `COUNCIL_KEY` | already set in v3.0 |
 
 ## Three things to settle before the live send
@@ -153,8 +154,7 @@ Footer on both: `ACS Gurgaon. Reply STOP to opt out`.
 
 - **Saturday 5 December:** post a note from the President in the community WhatsApp groups, with a tap-to-message link to the ACS business number. Anyone who taps and sends has opted in clearly, and their message opens a 24-hour window with the number.
   > Assalamu Alaikum. On Sunday each of you will get a personal link to the ACS survey from my office WhatsApp number, +91 _____ _____. Please save it. To receive yours, tap here and press send: https://wa.me/91XXXXXXXXXX?text=Yes%2C%20please%20send%20my%20ACS%20survey%20link . JazakAllah Khair. SAM Husaini, President
-- **Sunday:** members, and community contacts who opted in.
-- **Monday:** the rest of the community list, unless the President decides on opt-ins only. They have had notice, the message carries the President's name, and every message has a STOP footer.
+- **Sunday (decided by the President on 5 December):** members and all 461 community contacts. They have had notice, the message carries the President's name, and every message has a STOP footer. There is no Monday wave.
 - Anyone who replies STOP: write "opted out" in their Codes note. The backend never messages them again, reminders included.
 
 Sending only to those who opt in is the fully compliant route and costs responses; notice with an opt-out is the practical route and carries a small risk of blocks. It is the President's call.
