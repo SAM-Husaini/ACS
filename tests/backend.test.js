@@ -362,3 +362,22 @@ test('Sunday then Monday: opted-in community rows first, the rest next run, nobo
   const dests = env.fetches.filter(f => f.body.campaignName === 'acs_invite_community').map(f => f.body.destination);
   assert.equal(new Set(dests).size, dests.length);
 });
+
+test('thank-you on WhatsApp after a counted answer: once, with the greeting name, only when sending is live', () => {
+  const { env } = seeded({ SEND_MODE: 'live', WA_THANKS: 'acs_thanks' });
+  const i = env.rowsOf('Codes').findIndex(r => r.name === 'Test Member One'); env.sheets.Codes.data[i + 1][env.sheets.Codes.data[0].indexOf('greeting')] = 'Brother Test';
+  const c = codeOf(env, 'Test Member One').code;
+  env.post({ action: 'otp_send', code: c, cid: 'phoneA' }); const otp = env.fetches.at(-1).body.templateParams[0];
+  const v = env.post({ action: 'otp_verify', code: c, cid: 'phoneA', otp });
+  assert.equal(env.post({ code: c, cid: 'phoneA', sess: v.sess, answers: { q01: 'Satisfied' } }).ok, true);
+  const t = env.fetches.at(-1);
+  assert.equal(t.body.campaignName, 'acs_thanks'); assert.equal(t.body.destination, '919000000001');
+  assert.deepEqual(Array.from(t.body.templateParams), ['Brother Test']);
+  assert.notEqual(codeOf(env, 'Test Member One').thankedAt, '');
+  const n = env.fetches.length; env.post({ code: c, cid: 'phoneA', sess: v.sess, answers: { q01: 'Satisfied' } }); assert.equal(env.fetches.length, n); // a resend thanks nobody twice
+  // not live: no thank-you
+  const off = seeded({ WA_THANKS: 'acs_thanks' }).env; const c2 = codeOf(off, 'Test Member Two').code;
+  off.post({ action: 'otp_send', code: c2, cid: 'p' }); const o2 = off.fetches.at(-1).body.templateParams[0];
+  const v2 = off.post({ action: 'otp_verify', code: c2, cid: 'p', otp: o2 }); off.post({ code: c2, cid: 'p', sess: v2.sess, answers: { q01: 'Satisfied' } });
+  assert.ok(!off.fetches.some(f => f.body.campaignName === 'acs_thanks'));
+});
