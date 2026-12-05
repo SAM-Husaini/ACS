@@ -1,5 +1,7 @@
 /**
- * ACS Surveys 2026: Apps Script backend, v4.0 (4 December 2026).
+ * ACS Surveys 2026: Apps Script backend, v4.1 (5 December 2026).
+ * v4.1: sends and reminders stop safely inside Apps Script's 6-minute limit and save as they go; reminders carry on by themselves
+ *       a minute later; the OTP hourly cap defaults to 600 for the launch-morning rush.
  * Two audiences, two registers: ACS Members (ACS) and Shia Community, Gurgaon (SG).
  *
  * What v4.0 adds to v3.0 (9 Nov 2026):
@@ -34,7 +36,8 @@
  *   DAILY_CAP          people messaged (invitations and reminders together) per rolling 24 hours, default 240 (a new WhatsApp business
  *                      portfolio starts at 250). Raise it to your AiSensy limit less a margin, e.g. 1900 at the 2,000 tier.
  *   REMIND_AFTER_DAYS  calendar days (IST) after the invitation for the first reminder, default 2.
- *   OTP_HOURLY_CAP     OTP messages per hour across everyone, default 150 (protects the AiSensy wallet from abuse).
+ *   OTP_HOURLY_CAP     OTP messages per clock hour across everyone, default 600 (each link is also capped at 6 codes, so the
+ *                      wallet stays protected; 150 was too low for 505 invitations landing at 10:00).
  *
  * Sheets (created on first use):
  *   Responses / Responses_SG   the two registers, unchanged from v3.0. The code column stays blank: the register never carries the link.
@@ -50,7 +53,9 @@
  * Privacy: names and phones live only in Codes. The registers hold answers without code or phone. The Council view shows
  * names only where a respondent typed one, and the list of links not yet used. Delete the phone column after the survey closes.
  */
-const VERSION = '4.0';
+const VERSION = '4.1';
+var T0 = Date.now();            // when this execution started (global code runs once per execution)
+const RUN_LIMIT_MS = 300000;    // stop starting new sends after 5 minutes, inside Apps Script's 6-minute limit (menu dialogs count too)
 const CLOSE_AT_DEFAULT = '2026-12-11T18:30:00Z'; // midnight IST at the end of Friday 11 December 2026 (set by the President on 4 Dec; findings to the General Body Meeting on 13 December)
 const AISENSY_URL = 'https://backend.aisensy.com/campaign/t1/api/v2';
 const EVENTS = 'Events', CODES = 'Codes', IMPORT = 'Import', SENDLOG = 'SendLog', TESTOTP = 'TestOTP';
@@ -174,7 +179,7 @@ function otpSend_(p){
     if (cache.get('otpcd:' + code)) return { ok:false, error:'wait', wait: OTP_COOLDOWN_SEC };
     const count = Number(cell_(C, hit, 'otpCount')) || 0; if (count >= OTP_MAX_PER_LINK) return { ok:false, error:'limit' };
     const hourKey = 'otphr:' + new Date().toISOString().slice(0,13); const hourN = Number(cache.get(hourKey) || 0);
-    if (hourN >= (Number(prop_('OTP_HOURLY_CAP')) || 150)) return { ok:false, error:'busy' };
+    if (hourN >= (Number(prop_('OTP_HOURLY_CAP')) || 600)) return { ok:false, error:'busy' };
     const otp = ('000000' + randInt_(1000000)).slice(-6);
     const sent = deliverOtp_(phone, otp, name, code, isTest);
     if (!sent.ok) return { ok:false, error: sent.error || 'send' };
@@ -368,7 +373,9 @@ function sendInvites_(g, mode, opts){
   const mediaUrl = prop_('INVITE_MEDIA_URL');
   const video = prop_('VIDEO_URL'); if (!video && !mediaUrl) { result.error = 'Set VIDEO_URL (text invitations) or INVITE_MEDIA_URL (video invitations).'; return result; }
   const C = codesIndex_(); const log = sheet_(SENDLOG, LHEADER); const logRows = [];
-  let budget = mode === 'live' ? Math.max(0, dailyCap_() - recentContacts_(C)) : 1e9; const deadline = Date.now() + (opts.maxMs || 270000);
+  let budget = mode === 'live' ? Math.max(0, dailyCap_() - recentContacts_(C)) : 1e9; const deadline = Math.min(Date.now() + (opts.maxMs || 270000), T0 + RUN_LIMIT_MS);
+  // Save as we go: if Apps Script ever stops the run, every message already sent is on the sheet, so a re-run never repeats it.
+  const save = () => { if (logRows.length) { log.getRange(log.getLastRow() + 1, 1, logRows.length, LHEADER.length).setValues(logRows); logRows.length = 0; } SpreadsheetApp.flush(); };
   // One invitation per phone: a real phone already invited in either group, or met earlier in this run, is not sent again.
   // Test rows are kept apart (keyed by group) so the President can receive one test of each version.
   const pkey = (r, ph) => (truthy_(r[C.col.test]) ? 'test|' + grp_(r[C.col.group]) + '|' : '') + ph;
@@ -397,8 +404,9 @@ function sendInvites_(g, mode, opts){
     if (ok) { result.sent++; setCell_(C.sh, C.col, i+2, 'sentAt', now); setCell_(C.sh, C.col, i+2, 'sendStatus', 'sent'); setCell_(C.sh, C.col, i+2, 'sendError', ''); }
     else { result.failed++; setCell_(C.sh, C.col, i+2, 'sendStatus', 'failed'); setCell_(C.sh, C.col, i+2, 'sendError', 'AiSensy refused or unreachable at ' + now); }
     logRows.push([now, code, g, mode, campaign, ok ? 'sent' : 'failed', '']);
+    if ((result.sent + result.failed) % 10 === 0) save();
   });
-  if (logRows.length) log.getRange(log.getLastRow() + 1, 1, logRows.length, LHEADER.length).setValues(logRows);
+  save();
   return result;
 }
 
@@ -408,7 +416,7 @@ function sendInvites_(g, mode, opts){
  * is reached tomorrow. Returns counts.
  */
 function dailyReminders(){
-  const out = { reminded: 0, lastCall: 0, deferred: 0 };
+  const out = { reminded: 0, lastCall: 0, deferred: 0, more: 0 };
   if (closed_() || !liveSends_()) return out;
   const C = codesIndex_(); const now = Date.now(); const today = istDay_(now);
   const lastCall = today === istDay_(Date.parse(closeAt_()) - 1);  // the closing day, in IST
@@ -423,10 +431,17 @@ function dailyReminders(){
     if (!due1 && !due2) return;
     const ph = phone.replace(/\D/g,''); if (seenPhone[ph]) return; seenPhone[ph] = 1; // one reminder per phone per day
     if (budget <= 0) { out.deferred++; return; }
-    const name = greet_(r, C.col);
-    if (sendWA_(phone, prop_('WA_REMIND'), [name, link_(code)], null, name)) { budget--; setCell_(C.sh, C.col, i+2, due1 ? 'remindedAt' : 'reminded2At', new Date().toISOString()); due1 ? out.reminded++ : out.lastCall++; }
+    if (Date.now() > T0 + RUN_LIMIT_MS) { out.more++; return; }  // out of time: the follow-up run a minute later picks these up
+    if (sendWA_(phone, prop_('WA_REMIND'), [greet_(r, C.col), link_(code)], null, r[C.col.name])) { budget--; setCell_(C.sh, C.col, i+2, due1 ? 'remindedAt' : 'reminded2At', new Date().toISOString()); due1 ? out.reminded++ : out.lastCall++; if ((out.reminded + out.lastCall) % 10 === 0) SpreadsheetApp.flush(); }
   });
+  SpreadsheetApp.flush();
+  if (out.more) ScriptApp.newTrigger('dailyRemindersMore').timeBased().after(60 * 1000).create();
   return out;
+}
+/** One-off follow-up when the day's reminders did not fit in one run. Rows already reminded today are skipped, so nobody gets two. */
+function dailyRemindersMore(){
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'dailyRemindersMore') ScriptApp.deleteTrigger(t); });
+  return dailyReminders();
 }
 /** Nightly at 21:00 IST: a one-line digest to SAM. */
 function nightlyDigest(){
@@ -436,7 +451,7 @@ function nightlyDigest(){
   sendWA_(to, prop_('WA_DIGEST'), [String(a.n) + ' of ' + ca.total + ' (+' + ta + ' today)', String(s.n) + ' of ' + cs.total + ' (+' + ts + ' today)']);
 }
 function installTriggers(){
-  ScriptApp.getProjectTriggers().forEach(t => { if (['dailyReminders','nightlyDigest'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(t => { if (['dailyReminders','dailyRemindersMore','nightlyDigest'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('dailyReminders').timeBased().everyDays(1).atHour(10).inTimezone('Asia/Kolkata').create();
   ScriptApp.newTrigger('nightlyDigest').timeBased().everyDays(1).atHour(21).inTimezone('Asia/Kolkata').create();
 }
@@ -569,7 +584,7 @@ function askGroup_(ui, title){
   const r = ui.prompt(title, 'Type ACS for members or SG for the Shia Community list.', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return ''; const g = String(r.getResponseText()).trim().toUpperCase(); return GROUPS[g] ? g : '';
 }
-function report_(r){ return r.error ? 'Stopped: ' + r.error : (r.mode === 'dry' ? 'Would send ' : 'Sent ') + (r.mode === 'dry' ? r.attempted : r.sent) + ', failed ' + r.failed + ', skipped ' + r.skipped + (r.duplicates ? ' (of which ' + r.duplicates + ' because the phone was already invited)' : '') + (r.capped ? ', left for later (cap or time) ' + r.remaining : '') + '.' + (r.previews.length ? '\n\nFirst message: ' + r.previews[0].to + '\n' + r.previews[0].params.join('\n') : ''); }
+function report_(r){ return r.error ? 'Stopped: ' + r.error : (r.mode === 'dry' ? 'Would send ' : 'Sent ') + (r.mode === 'dry' ? r.attempted : r.sent) + ', failed ' + r.failed + ', skipped ' + r.skipped + (r.duplicates ? ' (of which ' + r.duplicates + ' because the phone was already invited)' : '') + (r.capped ? ', left for later (cap or time) ' + r.remaining + '. Run this menu again to send the rest; nobody is sent twice' : '') + '.' + (r.previews.length ? '\n\nFirst message: ' + r.previews[0].to + '\n' + r.previews[0].params.join('\n') : ''); }
 function menuArchive(){ const ui = SpreadsheetApp.getUi(); if (ui.alert('Archive the old links?', 'The Codes sheet is renamed to an archive and the next import makes new personal links for everyone on the Import sheet. Do this once, before the first import, and never after invitations have gone out.', ui.ButtonSet.YES_NO) !== ui.Button.YES) return; const r = archiveCodes_(); ui.alert('Archive', r.error ? 'Stopped: ' + r.error : 'Archived ' + r.archived + ' old links as "' + (r.name || 'nothing to archive') + '". Now run 1. Import roster.', ui.ButtonSet.OK); }
 function menuImport(){ const ui = SpreadsheetApp.getUi(); const r = importRoster_(); ui.alert('Import done', 'Added ' + r.added + ', phone filled on existing ' + r.updated + ', already there ' + r.unchanged + ', rejected ' + r.rejected + ', members removed from the community list ' + r.movedToMembers + ', shared phones ' + r.sharedPhone + '.\nSee the result column in Import.', ui.ButtonSet.OK); refreshStatus(); }
 function menuDryRun(){ const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'Dry run for which group?'); if (!g) return; ui.alert('Dry run, ' + g, report_(sendInvites_(g, 'dry')) + '\n\nEvery message is listed in SendLog.', ui.ButtonSet.OK); }
@@ -577,7 +592,7 @@ function menuSendTest(){ const ui = SpreadsheetApp.getUi(); const g = askGroup_(
 function menuSendLive(){
   const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'LIVE send: which group?'); if (!g) return;
   const opts = {};
-  if (g === 'SG') { const b = ui.alert('Who in the community list?', 'YES: only rows with "opted in" in the note column (Sunday).\nNO: everyone not yet invited (Monday).', ui.ButtonSet.YES_NO_CANCEL); if (b === ui.Button.CANCEL) return; opts.optedInOnly = b === ui.Button.YES; }
+  if (g === 'SG') { const b = ui.alert('Who in the community list?', 'YES: only rows with "opted in" in the note column.\nNO: everyone not yet invited.', ui.ButtonSet.YES_NO_CANCEL); if (b === ui.Button.CANCEL) return; opts.optedInOnly = b === ui.Button.YES; }
   const dry = sendInvites_(g, 'dry', opts); if (dry.error) { ui.alert(dry.error); return; }
   const r = ui.prompt('LIVE send to real people', 'This sends ' + dry.attempted + ' WhatsApp invitations to the ' + GROUPS[g].label + ' list (up to the daily cap). It cannot be recalled. Type SEND ' + g + ' to go ahead.', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK || String(r.getResponseText()).trim() !== 'SEND ' + g) { ui.alert('Nothing was sent.'); return; }

@@ -40,6 +40,8 @@ function createEnv(opts = {}) {
   const props = Object.assign({}, opts.props || {});
   const cache = {}; // key -> {v, exp}
   const fetches = [];
+  const triggers = [];
+  const flushes = { n: 0 };
   let fetchResponder = opts.fetchResponder || (() => 200);
   let now = opts.now || null;
   const ss = {
@@ -54,7 +56,7 @@ function createEnv(opts = {}) {
   const ctx = {
     console, JSON, Math, Number, String, Object, Array, isNaN, parseInt, encodeURIComponent, RegExp, Error,
     Date: FakeDate,
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, getUi: () => { throw new Error('no UI in tests'); } },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, flush: () => { flushes.n++; }, getUi: () => { throw new Error('no UI in tests'); } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({
       get: k => { const e = cache[k]; if (!e) return null; if (e.exp < FakeDate.now()) { delete cache[k]; return null; } return e.v; },
@@ -69,17 +71,26 @@ function createEnv(opts = {}) {
       computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(String(s), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
     },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ content: s, setMimeType() { return this; }, getContent() { return this.content; } }) },
-    ScriptApp: { getProjectTriggers: () => [] },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger: (t) => { const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); },
+      newTrigger: (fn) => { const t = { fn, spec: {}, getHandlerFunction: () => fn }; const b = {
+        timeBased: () => b, everyDays: (n) => { t.spec.everyDays = n; return b; }, atHour: (h) => { t.spec.atHour = h; return b; },
+        inTimezone: (z) => { t.spec.tz = z; return b; }, after: (ms) => { t.spec.after = ms; return b; }, create: () => { triggers.push(t); return t; } }; return b; },
+    },
     Logger: { log: () => {} },
   };
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, '..', 'backend', 'Code.gs'), 'utf8');
-  vm.runInContext(src + '\n;this.__api = { doGet, doPost, importRoster_, sendInvites_, launch_, normPhone_, normGroup_, refreshStatus, dailyReminders, summary_, council_, archiveCodes_ };', ctx);
+  vm.runInContext(src + '\n;this.__api = { doGet, doPost, importRoster_, sendInvites_, launch_, normPhone_, normGroup_, refreshStatus, dailyReminders, dailyRemindersMore, installTriggers, summary_, council_, archiveCodes_ };', ctx);
   const api = ctx.__api;
   return {
     api, sheets, props, cache, fetches,
     setFetch: f => { fetchResponder = f; },
-    setNow: t => { now = t; },
+    setNow: t => { now = t; vm.runInContext('T0 = Date.now()', ctx); }, // a jump in time is a new execution
+    newRun: () => vm.runInContext('T0 = Date.now()', ctx),
+    advance: ms => { now = (now != null ? now : RealDate.now()) + ms; }, // time passing inside one execution
+    triggers, flushes,
     get: (q) => JSON.parse(api.doGet({ parameter: q }).getContent()),
     post: (b) => JSON.parse(api.doPost({ postData: { contents: JSON.stringify(b) } }).getContent()),
     sheet: (n) => sheets[n],
