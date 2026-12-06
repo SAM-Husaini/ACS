@@ -476,3 +476,9 @@ test('v4.2 scrub: answers already in lose time, device and browser, keep their a
   assert.deepEqual(reg.map(x => x.q01).sort(), ['Neutral', 'Satisfied', 'x']);
 });
 
+test('v4.2 a date cell in the register reads back as yyyy-MM-dd', () => {
+  const env = createEnv({ props: BASE_PROPS });
+  env.api.summary_('SG'); const sh = env.sheets.Responses_SG; const h = sh.data[0]; const r = new Array(h.length).fill(''); r[0] = new Date('2026-12-06T00:00:00+05:30'); r[2] = 'I attend regularly'; sh.data.push(r);
+  const s = env.api.summary_('SG'); assert.deepEqual(s.dayLabels, ['2026-12-06']); assert.equal(s.n, 1);
+});
+

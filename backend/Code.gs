@@ -278,6 +278,8 @@ function submit_(p){
 function rows_(G){
   const sh = sheet_(G.sheet, header_(G)); const col = colIndex_(sh);
   const all = sh.getLastRow() > 1 ? sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).getValues() : [];
+  // Sheets turns a date-only answer time into a date cell; read it back as yyyy-MM-dd (IST) so charts by day keep working
+  all.forEach(r => { const v = r[col.submittedAt]; if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v)) r[col.submittedAt] = istDate_(v); });
   const rows = all.filter(r => !/^TEST /.test(String(r[col.submittedAt] || '')));  // test rows never count
   const H = header_(G), w = Math.max(sh.getLastColumn(), H.length);
   pendingAnswers_().filter(x => x.g === G.key).forEach(x => { const r = new Array(w).fill(''); H.forEach((h, k) => { if (col[h] != null) r[col[h]] = x.row[k]; }); rows.push(r); });
@@ -311,7 +313,8 @@ function flushAnswers(force){
       const G = GROUPS[g]; const sh = sheet_(G.sheet, header_(G));
       shuffle_(mine).forEach(x => {
         const last = sh.getLastRow(); const pos = 2 + Math.floor(Math.random() * Math.max(1, last));   // anywhere from row 2 to just after the last row
-        if (pos <= last) sh.insertRowBefore(pos); sh.getRange(pos, 1, 1, x.row.length).setValues([x.row]);
+        if (pos <= last) sh.insertRowBefore(pos); const row = x.row.slice(); row[0] = "'" + row[0];   // apostrophe keeps the date as text
+        sh.getRange(pos, 1, 1, row.length).setValues([row]);
         x.keys.forEach(k => props.deleteProperty(k)); out[g]++;
       });
       CacheService.getScriptCache().remove('summary:' + g);
