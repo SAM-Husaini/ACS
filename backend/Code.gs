@@ -1,5 +1,7 @@
 /**
- * ACS Surveys 2026: Apps Script backend, v4.1 (5 December 2026).
+ * ACS Surveys 2026: Apps Script backend, v4.2 (6 December 2026).
+ * v4.2: answers are unlinkable: the register keeps the date only, time taken in 5-minute bands, no device id or browser,
+ *       and real answers join it in shuffled batches of at least 5 (every 2 hours; all at day end and after close).
  * v4.1: sends and reminders stop safely inside Apps Script's 6-minute limit and save as they go; reminders carry on by themselves
  *       a minute later; the OTP hourly cap defaults to 600 for the launch-morning rush.
  * Two audiences, two registers: ACS Members (ACS) and Shia Community, Gurgaon (SG).
@@ -53,23 +55,26 @@
  * Privacy: names and phones live only in Codes. The registers hold answers without code or phone. The Council view shows
  * names only where a respondent typed one, and the list of links not yet used. Delete the phone column after the survey closes.
  */
-const VERSION = '4.1';
+const VERSION = '4.2';
 var T0 = Date.now();            // when this execution started (global code runs once per execution)
 const RUN_LIMIT_MS = 300000;    // stop starting new sends after 5 minutes, inside Apps Script's 6-minute limit (menu dialogs count too)
 const CLOSE_AT_DEFAULT = '2026-12-11T18:30:00Z'; // midnight IST at the end of Friday 11 December 2026 (set by the President on 4 Dec; findings to the General Body Meeting on 13 December)
 const AISENSY_URL = 'https://backend.aisensy.com/campaign/t1/api/v2';
 const EVENTS = 'Events', CODES = 'Codes', IMPORT = 'Import', SENDLOG = 'SendLog', TESTOTP = 'TestOTP';
 const GROUPS = {
-  ACS: { sheet: 'Responses', qids: ['q01','q02','q03','q04','q05','q06','q06b','q07','q08','q09','q10','q11','q12','q13','q14','q15','q16','q17','q18'], multi: { q04:1, q15:1, q16:1, q17:1 }, open: 'q19', openCols: ['q19_keep','q19_change'], tail: ['age','gender','name','cid','code','ua'], years: false, label: 'ACS Members' },
-  SG:  { sheet: 'Responses_SG', qids: ['s01','s02','s03','s04','s05','s06','s07','s08','s09','s10','s11','s12','s13','s14'], multi: { s02:1, s08:1, s10:1, s11:1, s12:1, s13:1, s14:1 }, open: 's15', openCols: ['s15_keep','s15_start'], tail: ['age','gender','years','name','cid','code','ua'], years: true, label: 'Shia Community, Gurgaon' }
+  ACS: { key: 'ACS', sheet: 'Responses', qids: ['q01','q02','q03','q04','q05','q06','q06b','q07','q08','q09','q10','q11','q12','q13','q14','q15','q16','q17','q18'], multi: { q04:1, q15:1, q16:1, q17:1 }, open: 'q19', openCols: ['q19_keep','q19_change'], tail: ['age','gender','name','cid','code','ua'], years: false, label: 'ACS Members' },
+  SG:  { key: 'SG', sheet: 'Responses_SG', qids: ['s01','s02','s03','s04','s05','s06','s07','s08','s09','s10','s11','s12','s13','s14'], multi: { s02:1, s08:1, s10:1, s11:1, s12:1, s13:1, s14:1 }, open: 's15', openCols: ['s15_keep','s15_start'], tail: ['age','gender','years','name','cid','code','ua'], years: true, label: 'Shia Community, Gurgaon' }
 };
 const EHEADER = ['at','cid','event','idx','g'];
 const CHEADER = ['code','name','phone','note','group','sentAt','boundCid','boundAt','usedAt','remindedAt','reminded2At','thankedAt','verifiedAt','sessHash','otpCount','otpLastAt','sendStatus','sendError','test','greeting'];
 const IHEADER = ['name','phone','group','test','result','greeting'];
 const LHEADER = ['at','code','group','mode','campaign','status','detail'];
+const PEND = 'PEND_', BATCH_MIN = 5;  // answers wait in Script properties and join the register in shuffled batches of at least 5
 const OTP_TTL_SEC = 600, OTP_COOLDOWN_SEC = 60, OTP_MAX_PER_LINK = 6, OTP_MAX_TRIES = 5;
 
 function header_(G){ return ['submittedAt','durationSec'].concat(G.qids).concat(G.openCols).concat(G.tail); }
+function istDate_(d){ return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'); }
+function band_(sec){ const n = Number(sec) || 0; return n > 0 ? Math.max(300, Math.round(n / 300) * 300) : ''; }
 function grp_(g){ return GROUPS[String(g||'').toUpperCase()] ? String(g).toUpperCase() : 'ACS'; }
 function groupOfCode_(code, fallback){ if (/^SG/i.test(code||'')) return 'SG'; if (/^ACS/i.test(code||'')) return 'ACS'; return grp_(fallback); }
 function prop_(k){ return PropertiesService.getScriptProperties().getProperty(k) || ''; }
@@ -249,13 +254,15 @@ function submit_(p){
     if (otpRequired_()) { if (!sessOk_(C, hit, cid, sess)) return out_({ ok:false, error:'verify' }); }
     else if (bound && bound !== cid) return out_({ ok:false, error:'device' });
     const a = p.answers || {};
-    const row = [p.submittedAt || new Date().toISOString(), p.durationSec || ''];
+    // Anonymity (v4.2): the register keeps the date only, the time taken in 5-minute bands, and no device id or browser,
+    // so an answer cannot be matched to the invitation register by device, by clock time or by time taken.
+    const row = [istDate_(new Date()), band_(p.durationSec)];
     G.qids.forEach(id => { const v = a[id]; row.push(Array.isArray(v) ? v.join(' | ') : (v || '')); });
     const op = a[G.open] || {}; row.push(String(op.keep || '').slice(0,2000), String(op.change || '').slice(0,2000));
     const ab = a.about || {}; row.push(ab.age || '', ab.gender || ''); if (G.years) row.push(ab.years || '');
-    row.push(String(ab.name || '').slice(0,80), cid, '', String(p.ua||'').slice(0,80));   // code column stays blank: the register never carries the link
-    if (isTest) row[0] = 'TEST ' + row[0];                       // a test row's answers are kept apart and never counted
-    sh.appendRow(row);
+    row.push(String(ab.name || '').slice(0,80), '', '', '');   // cid, code and browser stay blank: the register never carries the link or the device
+    if (isTest) { row[0] = 'TEST ' + row[0]; sh.appendRow(row); } // a test row's answers are kept apart and never counted
+    else queueAnswer_(g, row);                                   // real answers wait, then join the register in a shuffled batch
     const now = new Date().toISOString();
     setCell_(C.sh, C.col, hit.row, 'usedAt', now); if (!bound) { setCell_(C.sh, C.col, hit.row, 'boundCid', cid); setCell_(C.sh, C.col, hit.row, 'boundAt', now); }
     phone = isTest ? '' : String(cell_(C, hit, 'phone'));
@@ -271,8 +278,69 @@ function submit_(p){
 function rows_(G){
   const sh = sheet_(G.sheet, header_(G)); const col = colIndex_(sh);
   const all = sh.getLastRow() > 1 ? sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).getValues() : [];
+  // Sheets turns a date-only answer time into a date cell; read it back as yyyy-MM-dd (IST) so charts by day keep working
+  all.forEach(r => { const v = r[col.submittedAt]; if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v)) r[col.submittedAt] = istDate_(v); });
   const rows = all.filter(r => !/^TEST /.test(String(r[col.submittedAt] || '')));  // test rows never count
+  const H = header_(G), w = Math.max(sh.getLastColumn(), H.length);
+  pendingAnswers_().filter(x => x.g === G.key).forEach(x => { const r = new Array(w).fill(''); H.forEach((h, k) => { if (col[h] != null) r[col[h]] = x.row[k]; }); rows.push(r); });
   return { sh, col, rows };
+}
+
+/* ---------- anonymity: answers wait, then join the register in shuffled batches ---------- */
+// The sheet's version history records when each row arrived. So real answers are first held in Script properties (no history)
+// and moved into the register only when at least BATCH_MIN are waiting for that group (or at the end of the day, or once the
+// survey closes), each at a random position. Counts and charts include waiting answers, so the dashboard stays live.
+function queueAnswer_(g, row){
+  const id = PEND + Utilities.getUuid().replace(/-/g,'').slice(0,16); const s = JSON.stringify({ g, row }); const kv = {};
+  for (let i = 0, k = 0; i < s.length; i += 2500, k++) kv[id + '.' + k] = s.slice(i, i + 2500);   // 2,500 characters stay under the 9 KB value limit in any script
+  PropertiesService.getScriptProperties().setProperties(kv, false);
+}
+function pendingAnswers_(){
+  const all = PropertiesService.getScriptProperties().getProperties(); const parts = {};
+  Object.keys(all).forEach(k => { if (k.indexOf(PEND) !== 0) return; const m = k.match(/^(.*)\.(\d+)$/); if (!m) return; (parts[m[1]] = parts[m[1]] || [])[Number(m[2])] = all[k]; });
+  return Object.keys(parts).map(id => { try { const o = JSON.parse(parts[id].join('')); return { id, keys: parts[id].map((_, i) => id + '.' + i), g: grp_(o.g), row: o.row }; } catch (e) { return null; } }).filter(Boolean);
+}
+function shuffle_(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+/** Every 2 hours (trigger): moves waiting answers into the register once a group has BATCH_MIN, and everything at day end or after close. */
+function flushAnswers(force){
+  const lock = LockService.getScriptLock(); lock.waitLock(20000); const out = { ACS: 0, SG: 0 };
+  try {
+    const hour = Number(Utilities.formatDate(new Date(), 'Asia/Kolkata', 'H'));
+    const all = force === true || closed_() || hour >= 22;
+    const P = pendingAnswers_(); const props = PropertiesService.getScriptProperties();
+    Object.keys(GROUPS).forEach(g => {
+      const mine = P.filter(x => x.g === g); if (!mine.length || (!all && mine.length < BATCH_MIN)) return;
+      const G = GROUPS[g]; const sh = sheet_(G.sheet, header_(G));
+      shuffle_(mine).forEach(x => {
+        const last = sh.getLastRow(); const pos = 2 + Math.floor(Math.random() * Math.max(1, last));   // anywhere from row 2 to just after the last row
+        if (pos <= last) sh.insertRowBefore(pos); const row = x.row.slice(); row[0] = "'" + row[0];   // apostrophe keeps the date as text
+        sh.getRange(pos, 1, 1, row.length).setValues([row]);
+        x.keys.forEach(k => props.deleteProperty(k)); out[g]++;
+      });
+      CacheService.getScriptCache().remove('summary:' + g);
+    });
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  return out;
+}
+/** Run once (menu): makes answers already in the register unlinkable in the same way: date only, time taken in bands, no device or browser, shuffled. */
+function scrubAnswers_(){
+  const out = {};
+  Object.keys(GROUPS).forEach(g => {
+    const G = GROUPS[g]; const sh = sheet_(G.sheet, header_(G)); const col = colIndex_(sh); const last = sh.getLastRow(); out[g] = 0; if (last < 2) return;
+    const rows = sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues();
+    rows.forEach(r => {
+      const s = String(r[col.submittedAt] || ''); const test = /^TEST /.test(s); const t = Date.parse(s.replace(/^TEST /, ''));
+      r[col.submittedAt] = (test ? 'TEST ' : '') + (isNaN(t) ? s.replace(/^TEST /, '').slice(0, 10) : istDate_(new Date(t)));
+      if (col.durationSec != null) r[col.durationSec] = band_(r[col.durationSec]);
+      ['cid', 'code', 'ua'].forEach(k => { if (col[k] != null) r[col[k]] = ''; });
+      out[g]++;
+    });
+    sh.getRange(2, 1, rows.length, rows[0].length).setValues(shuffle_(rows));
+    CacheService.getScriptCache().remove('summary:' + g);
+  });
+  SpreadsheetApp.flush();
+  return out;
 }
 function codeStats_(g){ const C = codesIndex_(); let total = 0, used = 0; const pending = [];
   C.rows.forEach(r => { if (grp_(r[C.col.group]) !== g || !r[C.col.code] || truthy_(r[C.col.test])) return; total++; if (String(r[C.col.usedAt]||'')) used++; else pending.push(String(r[C.col.name] || r[C.col.code])); });
@@ -451,7 +519,8 @@ function nightlyDigest(){
   sendWA_(to, prop_('WA_DIGEST'), [String(a.n) + ' of ' + ca.total + ' (+' + ta + ' today)', String(s.n) + ' of ' + cs.total + ' (+' + ts + ' today)']);
 }
 function installTriggers(){
-  ScriptApp.getProjectTriggers().forEach(t => { if (['dailyReminders','dailyRemindersMore','nightlyDigest'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(t => { if (['dailyReminders','dailyRemindersMore','nightlyDigest','flushAnswers'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('flushAnswers').timeBased().everyHours(2).create();
   ScriptApp.newTrigger('dailyReminders').timeBased().everyDays(1).atHour(10).inTimezone('Asia/Kolkata').create();
   ScriptApp.newTrigger('nightlyDigest').timeBased().everyDays(1).atHour(21).inTimezone('Asia/Kolkata').create();
 }
@@ -578,6 +647,8 @@ function onOpen() {
     .addItem('Refresh dashboard', 'refreshDashboard')
     .addItem('Write Links sheet', 'writeLinks')
     .addItem('Install daily reminders and digest', 'installTriggers')
+    .addSeparator()
+    .addItem('Make answers already in unlinkable (run once)', 'menuScrub')
     .addToUi();
 }
 function askGroup_(ui, title){
@@ -589,6 +660,7 @@ function menuArchive(){ const ui = SpreadsheetApp.getUi(); if (ui.alert('Archive
 function menuImport(){ const ui = SpreadsheetApp.getUi(); const r = importRoster_(); ui.alert('Import done', 'Added ' + r.added + ', phone filled on existing ' + r.updated + ', already there ' + r.unchanged + ', rejected ' + r.rejected + ', members removed from the community list ' + r.movedToMembers + ', shared phones ' + r.sharedPhone + '.\nSee the result column in Import.', ui.ButtonSet.OK); refreshStatus(); }
 function menuDryRun(){ const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'Dry run for which group?'); if (!g) return; ui.alert('Dry run, ' + g, report_(sendInvites_(g, 'dry')) + '\n\nEvery message is listed in SendLog.', ui.ButtonSet.OK); }
 function menuSendTest(){ const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'Send to TEST rows of which group?'); if (!g) return; ui.alert('Test send, ' + g, report_(sendInvites_(g, 'test')), ui.ButtonSet.OK); refreshStatus(); }
+function menuScrub(){ const ui = SpreadsheetApp.getUi(); if (ui.alert('Make answers unlinkable?', 'Every answer row keeps its answers but loses its time of day, device id and browser; time taken is rounded to 5 minutes and the rows are shuffled. This cannot be undone.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return; const r = scrubAnswers_(); ui.alert('Done', 'Members: ' + r.ACS + ' rows. Community: ' + r.SG + ' rows.', ui.ButtonSet.OK); }
 function menuSendLive(){
   const ui = SpreadsheetApp.getUi(); const g = askGroup_(ui, 'LIVE send: which group?'); if (!g) return;
   const opts = {};

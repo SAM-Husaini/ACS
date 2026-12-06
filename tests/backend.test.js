@@ -113,9 +113,13 @@ test('full OTP flow: send, wrong code, right code, submit once', () => {
   const answers = { q01: 'Satisfied', q04: ['ACS Academy', 'AGM'], q19: { keep: 'The Academy', change: 'More notice' }, about: { age: '40 to 59', gender: 'Man', name: '' } };
   const sub = env.post({ code: c, cid: 'phoneA', sess: v.sess, answers, durationSec: 300 });
   assert.equal(sub.ok, true);
+  assert.equal(env.rowsOf('Responses').length, 0);          // the answer waits for a batch; nothing in the register yet
+  assert.equal(env.get({ action: 'summary', g: 'ACS' }).n, 1); // but it already counts
+  env.api.flushAnswers(true);
   const reg = env.rowsOf('Responses');
   assert.equal(reg.length, 1); assert.equal(reg[0].code, ''); assert.equal(reg[0].q04, 'ACS Academy | AGM');
-  assert.ok(!JSON.stringify(reg).includes('919000000001'));
+  assert.equal(reg[0].cid, ''); assert.equal(reg[0].ua, ''); assert.match(String(reg[0].submittedAt), /^\d{4}-\d{2}-\d{2}$/); assert.equal(reg[0].durationSec, 300);
+  assert.ok(!JSON.stringify(reg).includes('919000000001')); assert.ok(!JSON.stringify(reg).includes('phoneA'));
   // the same phone resending gets an idempotent receipt; another phone is refused
   assert.equal(env.post({ code: c, cid: 'phoneA', sess: v.sess, answers }).dup, 'cid');
   assert.equal(env.post({ code: c, cid: 'phoneB', sess: v.sess, answers }).dup, 'code');
@@ -135,6 +139,7 @@ test('verifying on a second phone moves the binding; the first phone can no long
   assert.equal(v2.ok, true);
   assert.equal(env.post({ code: c, cid: 'oldPhone', sess: v1.sess, answers: { s01: 'I attend regularly' } }).error, 'verify');
   assert.equal(env.post({ code: c, cid: 'newPhone', sess: v2.sess, answers: { s01: 'I attend regularly', about: { years: 'Over 10 years' } } }).ok, true);
+  env.api.flushAnswers(true);
   assert.equal(env.rowsOf('Responses_SG').length, 1);
   assert.equal(env.rowsOf('Responses').length, 0);
 });
@@ -432,7 +437,48 @@ test('v4.1 reminders that do not fit in one run carry on a minute later, and nob
 test('v4.1 installTriggers: one daily reminder run at 10:00 IST and one digest at 21:00 IST, however often it is run', () => {
   const env = createEnv({ props: BASE_PROPS });
   env.api.installTriggers(); env.api.installTriggers();
-  const t = env.triggers.map(x => x.fn + '@' + x.spec.atHour + ' ' + x.spec.tz).sort();
-  assert.deepEqual(t, ['dailyReminders@10 Asia/Kolkata', 'nightlyDigest@21 Asia/Kolkata']);
+  const t = env.triggers.map(x => x.fn + '@' + (x.spec.everyHours ? 'every ' + x.spec.everyHours + 'h' : x.spec.atHour + ' ' + x.spec.tz)).sort();
+  assert.deepEqual(t, ['dailyReminders@10 Asia/Kolkata', 'flushAnswers@every 2h', 'nightlyDigest@21 Asia/Kolkata']);
+});
+
+test('v4.2 anonymity: answers wait and join the register in shuffled batches of five, with no device, time or browser', () => {
+  const env = createEnv({ props: Object.assign({}, BASE_PROPS, { OTP_REQUIRED: 'false' }), now: Date.parse('2026-12-07T06:30:00Z') }); // 12:00 IST
+  env.api.importRoster_(); const imp = env.sheets.Import; imp.data.length = 0; imp.data.push(['name', 'phone', 'group', 'test', 'result']);
+  for (let i = 0; i < 7; i++) imp.data.push(['Community ' + i, '90000001' + String(i).padStart(2, '0'), 'SG', '', '']);
+  env.api.importRoster_();
+  const codes = env.rowsOf('Codes').map(r => r.code);
+  const submit = (i) => env.post({ code: codes[i], cid: 'device' + i, answers: { s01: 'I attend regularly', s15: { keep: 'k' + i, start: '' }, about: { years: 'Over 10 years' } }, durationSec: 410 + i, ua: 'Mozilla/5.0 test' });
+  for (let i = 0; i < 4; i++) assert.equal(submit(i).ok, true);
+  assert.equal(env.api.flushAnswers().SG, 0);                 // four waiting: not enough for a batch at midday
+  assert.equal(env.rowsOf('Responses_SG').length, 0);
+  assert.equal(env.get({ action: 'summary', g: 'SG' }).n, 4);  // still counted live
+  assert.equal(env.get({ action: 'council', g: 'SG', key: 'council-test' }).comments.length, 4);
+  submit(4);
+  assert.equal(env.api.flushAnswers().SG, 5);                 // the fifth makes a batch
+  let reg = env.rowsOf('Responses_SG'); assert.equal(reg.length, 5); assert.equal(env.api.pendingAnswers_().length, 0);
+  assert.equal(env.get({ action: 'summary', g: 'SG' }).n, 5);  // no double counting after the move
+  reg.forEach(r => { assert.equal(r.cid, ''); assert.equal(r.ua, ''); assert.equal(r.code, ''); assert.equal(r.submittedAt, '2026-12-07'); assert.equal(r.durationSec, 300); });
+  assert.ok(!JSON.stringify(reg).match(/device\d|Mozilla|9000000/));
+  submit(5); env.setNow(Date.parse('2026-12-07T17:00:00Z'));  // 22:30 IST: the day's stragglers go in
+  assert.equal(env.api.flushAnswers().SG, 1); assert.equal(env.rowsOf('Responses_SG').length, 6);
+});
+
+test('v4.2 scrub: answers already in lose time, device and browser, keep their answers, and are shuffled', () => {
+  const env = createEnv({ props: BASE_PROPS });
+  const H = ['submittedAt', 'durationSec', 'q01', 'cid', 'code', 'ua'];
+  env.api.summary_('ACS'); const sh = env.sheets.Responses; sh.data.length = 0; sh.data.push(['submittedAt', 'durationSec', 'q01', 'q02', 'q03', 'q04', 'q05', 'q06', 'q06b', 'q07', 'q08', 'q09', 'q10', 'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17', 'q18', 'q19_keep', 'q19_change', 'age', 'gender', 'name', 'cid', 'code', 'ua']);
+  const row = (at, dur, q01, cid) => { const r = new Array(29).fill(''); r[0] = at; r[1] = dur; r[2] = q01; r[26] = cid; r[28] = 'Mozilla'; return r; };
+  sh.data.push(row('2026-12-06T05:52:15.000Z', 433, 'Satisfied', 'dev1'), row('2026-12-06T19:10:00.000Z', 61, 'Neutral', 'dev2'), row('TEST 2026-12-05T10:00:00.000Z', 90, 'x', 'dev3'));
+  const r = env.api.scrubAnswers_(); assert.equal(r.ACS, 3);
+  const reg = env.rowsOf('Responses');
+  assert.deepEqual(reg.map(x => x.submittedAt).sort(), ['2026-12-06', '2026-12-07', 'TEST 2026-12-05']); // 19:10 UTC is 00:40 IST on the 7th
+  reg.forEach(x => { assert.equal(x.cid, ''); assert.equal(x.ua, ''); assert.ok([300, 600].includes(x.durationSec)); });
+  assert.deepEqual(reg.map(x => x.q01).sort(), ['Neutral', 'Satisfied', 'x']);
+});
+
+test('v4.2 a date cell in the register reads back as yyyy-MM-dd', () => {
+  const env = createEnv({ props: BASE_PROPS });
+  env.api.summary_('SG'); const sh = env.sheets.Responses_SG; const h = sh.data[0]; const r = new Array(h.length).fill(''); r[0] = new Date('2026-12-06T00:00:00+05:30'); r[2] = 'I attend regularly'; sh.data.push(r);
+  const s = env.api.summary_('SG'); assert.deepEqual(s.dayLabels, ['2026-12-06']); assert.equal(s.n, 1);
 });
 
