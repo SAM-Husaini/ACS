@@ -15,6 +15,7 @@ function makeSheet(name) {
     getLastRow: () => { for (let i = data.length - 1; i >= 0; i--) if (data[i].some(v => v !== '' && v != null)) return i + 1; return 0; },
     getLastColumn: () => width(),
     appendRow: (row) => { data.splice(sheet.getLastRow(), 0, row.slice()); return sheet; },
+    insertRowBefore: (r) => { data.splice(r - 1, 0, []); return sheet; },
     setFrozenRows: () => sheet, setColumnWidth: () => sheet,
     clear: () => { data.length = 0; return sheet; },
     getRange: (r, c, nr = 1, nc = 1) => makeRange(data, r, c, nr, nc),
@@ -57,7 +58,8 @@ function createEnv(opts = {}) {
     console, JSON, Math, Number, String, Object, Array, isNaN, parseInt, encodeURIComponent, RegExp, Error,
     Date: FakeDate,
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, flush: () => { flushes.n++; }, getUi: () => { throw new Error('no UI in tests'); } },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; },
+      getProperties: () => Object.assign({}, props), setProperties: (kv) => { Object.assign(props, kv); }, deleteProperty: k => { delete props[k]; } }) },
     CacheService: { getScriptCache: () => ({
       get: k => { const e = cache[k]; if (!e) return null; if (e.exp < FakeDate.now()) { delete cache[k]; return null; } return e.v; },
       put: (k, v, ttl) => { cache[k] = { v: String(v), exp: FakeDate.now() + (ttl || 600) * 1000 }; },
@@ -67,6 +69,7 @@ function createEnv(opts = {}) {
     UrlFetchApp: { fetch: (url, o) => { const body = JSON.parse(o.payload); fetches.push({ url, body }); const code = fetchResponder(body); return { getResponseCode: () => code, getContentText: () => '{}' }; } },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
+      formatDate: (d, tz, f) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value])); return f === 'H' ? String(Number(p.hour)) : p.year + '-' + p.month + '-' + p.day; },
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(String(s), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
     },
@@ -75,14 +78,14 @@ function createEnv(opts = {}) {
       getProjectTriggers: () => triggers.slice(),
       deleteTrigger: (t) => { const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); },
       newTrigger: (fn) => { const t = { fn, spec: {}, getHandlerFunction: () => fn }; const b = {
-        timeBased: () => b, everyDays: (n) => { t.spec.everyDays = n; return b; }, atHour: (h) => { t.spec.atHour = h; return b; },
+        timeBased: () => b, everyDays: (n) => { t.spec.everyDays = n; return b; }, everyHours: (n) => { t.spec.everyHours = n; return b; }, atHour: (h) => { t.spec.atHour = h; return b; },
         inTimezone: (z) => { t.spec.tz = z; return b; }, after: (ms) => { t.spec.after = ms; return b; }, create: () => { triggers.push(t); return t; } }; return b; },
     },
     Logger: { log: () => {} },
   };
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, '..', 'backend', 'Code.gs'), 'utf8');
-  vm.runInContext(src + '\n;this.__api = { doGet, doPost, importRoster_, sendInvites_, launch_, normPhone_, normGroup_, refreshStatus, dailyReminders, dailyRemindersMore, installTriggers, summary_, council_, archiveCodes_ };', ctx);
+  vm.runInContext(src + '\n;this.__api = { doGet, doPost, importRoster_, sendInvites_, launch_, normPhone_, normGroup_, refreshStatus, dailyReminders, dailyRemindersMore, installTriggers, summary_, council_, archiveCodes_, flushAnswers, scrubAnswers_, pendingAnswers_ };', ctx);
   const api = ctx.__api;
   return {
     api, sheets, props, cache, fetches,

@@ -25,7 +25,7 @@ function start(port = 8765, extraProps = {}) {
     }
     if (u.pathname === '/__otp') { const f = env.fetches.filter(x => x.body.campaignName === 'acs_otp').at(-1); return send(200, JSON.stringify({ otp: f ? f.body.templateParams[0] : null, to: f ? f.body.destination : null })); }
     if (u.pathname === '/__codes') return send(200, JSON.stringify(env.rowsOf('Codes')));
-    if (u.pathname === '/__responses') return send(200, JSON.stringify({ ACS: env.rowsOf('Responses'), SG: env.rowsOf('Responses_SG') }));
+    if (u.pathname === '/__responses') { env.api.flushAnswers(true); return send(200, JSON.stringify({ ACS: env.rowsOf('Responses'), SG: env.rowsOf('Responses_SG') })); }
     if (u.pathname === '/' || u.pathname === '/index.html') return send(200, html, 'text/html; charset=utf-8');
     const f = path.join(root, path.normalize(u.pathname).replace(/^(\.\.[/\\])+/, ''));
     if (f.startsWith(root) && fs.existsSync(f) && fs.statSync(f).isFile()) return send(200, fs.readFileSync(f), /\.png$/.test(f) ? 'image/png' : 'application/octet-stream');
