@@ -58,7 +58,7 @@ const Opening = (() => {
     },
     play(silent) { au = silent ? still : sound; au.currentTime = 0; au.play().then(() => { box.classList.add('told'); $('#pp').focus({ preventScroll: true }); }, () => { $('#gm').textContent = 'The sound did not start. Please check your connection and tap again, or read the story without sound.'; }); },
     toggle() { au.paused ? au.play() : au.pause(); },
-    shut() { if (!api.on) return; api.on = false; au.pause(); store.set('markaz-heard', 1); box.classList.add('out'); $('#site').inert = false; document.body.style.overflow = ''; setTimeout(() => { if (!api.on) box.hidden = true; }, 600); }
+    shut() { if (!api.on) return; api.on = false; au.pause(); box.classList.add('out'); $('#site').inert = false; document.body.style.overflow = ''; setTimeout(() => { if (!api.on) box.hidden = true; }, 600); }
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden && api.on && au && !au.paused) au.pause(); });
   return api;
