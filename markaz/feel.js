@@ -26,7 +26,7 @@ const Feel = (() => {
   const count = root => root.querySelectorAll('[data-n]').forEach(e => { const n = +e.dataset.n, k = e.dataset.k, a = last[k] || 0, say = v => { e.textContent = 'rs' in e.dataset ? rs(n >= L ? Math.round(v / 1e4) * 1e4 : Math.round(v)) : Math.round(v).toLocaleString('en-IN') + (e.dataset.u || ''); }, end = () => { e.textContent = e.dataset.end || e.textContent; last[k] = n; }; e.dataset.end = e.textContent; if (calm() || a === n) return end(); const t0 = performance.now(), run = () => { if (!e.isConnected) return; const p = Math.min(1, (performance.now() - t0) / 1300); if (p === 1) return end(); say(a + (n - a) * (1 - Math.pow(1 - p, 4))); requestAnimationFrame(run); }; run(); });
   const eye = new IntersectionObserver(l => l.forEach(x => { if (!x.isIntersecting) return; eye.unobserve(x.target); x.target.classList.add('seen'); if (x.target.matches('.pct')) count(x.target); }), { threshold: .18 });
   /** Starts the movement of a page that has just been drawn. */
-  api.enliven = root => { root.querySelectorAll('.path,.vow,.who,.menu,.pct,.courts,.half,.bubble,.card').forEach(e => { [...e.children].forEach((c, i) => c.style.setProperty('--i', i)); eye.observe(e); }); };
+  api.enliven = root => { root.querySelectorAll('.path,.vow,.who,.tiles,.pct,.courts,.half,.bubble').forEach(e => { [...e.children].forEach((c, i) => c.style.setProperty('--i', i)); eye.observe(e); }); };
   api.count = count;
   /** A star of light opens once, when a pledge is recorded. */
   api.bloom = el => { if (calm()) return; const d = document.createElement('div'); d.className = 'bloom'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = `<svg viewBox="-100 -100 200 200">${[0, 1, 2].map(k => `<g style="--i:${k}"><rect x="-46" y="-46" width="92" height="92"/><rect x="-46" y="-46" width="92" height="92" transform="rotate(45)"/></g>`).join('')}</svg>${'<i></i>'.repeat(16)}`; [...d.querySelectorAll('i')].forEach((e, i) => e.style.setProperty('--a', i * 22.5 + 'deg')); el.append(d); setTimeout(() => d.remove(), 2600); };
@@ -34,6 +34,6 @@ const Feel = (() => {
 
   // one place decides which sound belongs to which button; the story's own voice is never talked over
   document.addEventListener('click', e => { const b = e.target.closest('button,summary,a.btn,[data-room]'); if (!b || b.disabled || !e.isTrusted || Opening.on && !b.closest('.then,.alt')) return; const d = b.dataset, has = k => k in d;
-    if (has('sound') || has('story') || has('play') || has('amt')) return; if (has('room')) return api.room(); if (has('n') || has('set') || has('help') || has('add')) return api.pick(); if (has('tab') || has('back') || has('to') || has('open') || has('from') || has('close')) return api.page(); if (has('next')) return; api.tap(); }, true);
+    if (has('sound') || has('story') || has('play') || has('amt')) return; if (has('room')) return api.room(); if (has('n') || has('set') || has('help') || has('add')) return api.pick(); if (has('tab') || has('part') || has('back') || has('to') || has('open') || has('from') || has('close')) return api.page(); if (has('next')) return; api.tap(); }, true);
   return api;
 })();
