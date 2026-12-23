@@ -135,6 +135,11 @@ test('a lost answer is given again; changed answers never travel under an old co
   assert.equal(e.post(Object.assign({}, b, { amount: 500000 })).error, 'wait');
 });
 test('a code lasts thirty minutes', () => { const e = env(), b = body(), s = e.post(b); e.advance(31 * 60000); assert.equal(e.post({ action: 'verify', token: s.token, code: e.code(), cid: b.cid }).error, 'expired'); });
+test('the mobile number is the person', () => {
+  const e = env(), a = pledge(e, { who: { name: 'Ali Raza', mobile: '98765 43210' } }); e.advance(60000);
+  const b = pledge(e, { amount: 300000, who: { name: 'A. Raza', mobile: '+91 98765-43210', email: a.b.who.email } }); assert.deepEqual([b.id, b.was, e.rowsOf('Pledges').length], [a.id, 100000, 1], 'the same number, written another way, is the same person');
+  e.advance(60000); assert.equal(pledge(e, { who: { name: 'Ali Raza', email: a.b.who.email } }).check, false, 'another number is another person');
+});
 test('one mailbox cannot stand for a crowd', () => { const e = env(), q = []; for (let i = 0; i < 4; i++) q.push(pledge(e, { who: { email: `a.b+${i}@gmail.com` } }).check); assert.deepEqual(q, [false, false, false, true]); });
 test('a number is never reused after a row is deleted by hand', () => { const e = env(); pledge(e); pledge(e); e.sheet('Pledges').deleteRow(3); assert.equal(pledge(e).id, 'M0003'); });
 test('hand edits: a month turned into a date, and a column that has moved', () => {
@@ -144,10 +149,11 @@ test('hand edits: a month turned into a date, and a column that has moved', () =
 });
 test('thirty days after a withdrawal nothing names the person', () => { const e = env(), a = pledge(e); e.post({ action: 'withdraw', id: a.id, sess: a.sess }); e.setNow(T0 + 31 * 86400000); e.api.hourly(); const t = JSON.stringify(e.rowsOf('Pledges')); for (const k of ['name', 'email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); });
 test('pledging again says what it replaced', () => { const e = env(), a = pledge(e); e.advance(60000); const b = pledge(e, { amount: 0, help: ['My time'], who: a.b.who }); assert.deepEqual([b.was, b.amount], [100000, 0]); });
-test('a pledge is complete within 18 months of February 2027', () => {
+test('every pledge is complete by July 2028, whenever it is made', () => {
   const e = env(), send = x => e.post(body(x));
   assert.ok(send({ start: '2027-02', n: 18 }).ok); assert.ok(send({ start: '2028-07', n: 1 }).ok);
   assert.equal(send({ start: '2027-03', n: 18 }).field, 'n'); assert.equal(send({ start: '2027-02', n: 24 }).field, 'n'); assert.equal(send({ start: '2028-08', n: 1 }).field, 'start');
+  { const l = env({ now: Date.parse('2027-12-10T06:00:00Z') }); assert.ok(l.post(body({ start: '2028-01', n: 6 })).ok); assert.equal(l.post(body({ start: '2028-01', n: 12 })).field, 'n'); }
   assert.equal(send({ srcs: [{ who: 'A friend', place: 'Delhi and NCR', amount: 50000, by: '2028-08', stage: 'They have agreed' }] }).field, 'srcs');
 });
 test('money from elsewhere says where, and foreign money is marked', () => {

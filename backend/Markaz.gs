@@ -36,7 +36,7 @@ const WHO = ['Family','A friend','My employer or business','A trust or foundatio
 const PLACE = ['Gurgaon','Delhi and NCR','Elsewhere in India','The Gulf','UK or Europe','USA or Canada','Another country'], ABROAD = PLACE.slice(3);
 const STAGE = ['I have not asked yet','I have spoken to them','They have agreed'];
 const HELP = ['A plot or land lead','Legal and title work','Architecture or engineering','Construction or materials','Accounts and tax','Introductions to large donors','My time'];
-const SPREAD = [1,3,6,12,18], FIRST_MONTH = '2027-02', SPAN = 18;   // a pledge starts in February 2027 or next month, whichever is later, and is complete within 18 months of that
+const SPREAD = [1,3,6,12,18], LAST_MONTH = '2028-07';   // 18 months from February 2027: the last month in which any pledge may be paid
 
 /* ---------- small helpers ---------- */
 function prop_(k){ return PropertiesService.getScriptProperties().getProperty(k) || ''; }
@@ -98,7 +98,7 @@ function pledge_(p){
   o.age = one(w.age, AGES, 'age'); o.gender = one(w.gender, GENDERS, 'gender'); o.job = one(w.job, JOBS, 'job'); o.passport = one(w.passport, PASS, 'passport');
   o.area = clean_(w.area, 60);
   const amt = (v, f) => { const n = Math.round(Number(v)); return n >= MIN_AMT && n <= MAX_AMT ? n : bad(f); };
-  const k = v => Number(v.slice(0, 4)) * 12 + Number(v.slice(5, 7)) - 1, lo = k(month_(new Date())), last = Math.max(k(FIRST_MONTH), lo + 1) + SPAN - 1, mon = (v, f) => /^20\d\d-(0[1-9]|1[0-2])$/.test(v) && k(v) >= lo && k(v) <= last ? v : bad(f);
+  const k = v => Number(v.slice(0, 4)) * 12 + Number(v.slice(5, 7)) - 1, lo = k(month_(new Date())), last = k(LAST_MONTH), mon = (v, f) => /^20\d\d-(0[1-9]|1[0-2])$/.test(v) && k(v) >= lo && k(v) <= last ? v : bad(f);
   o.amount = 0; o.start = ''; o.n = ''; o.sure = ''; o.kind = '';
   if (Number(p.amount) > 0) { o.amount = amt(p.amount, 'amount'); o.start = mon(p.start, 'start'); o.n = one(Number(p.n), SPREAD, 'n'); if (k(o.start) + o.n - 1 > last) bad('n'); o.sure = one(p.sure, SURE, 'sure'); o.kind = one(p.kind, KIND, 'kind'); }
   o.help = (Array.isArray(p.help) ? p.help : []).filter((h, i, a) => HELP.indexOf(h) >= 0 && a.indexOf(h) === i).join(' | ');
@@ -169,7 +169,7 @@ function verify_(p){
   return res;
 }
 
-/** One mobile number holds one pledge. The same mobile with the same email replaces it; with a different email it waits for the Council. */
+/** The mobile number is the person: one number, one pledge. With the same email the new pledge replaces the old at once. With another email it waits for a call, because the code proves only the email, and nobody may overwrite a pledge by typing someone else's number. */
 function save_(o){
   const now = new Date().toISOString(), test = mode_() === 'test', P = read_('Pledges', PH), box = box_(o.email), sess = rand_(32), big = large_();
   const same = P.rows.filter(r => String(r.mobile) === o.mobile && yes_(r.test) === test && r.status !== 'removed');
@@ -311,7 +311,7 @@ function mark_(p){
     if (p.what === 'thanked') r.thankedAt = now;
     else if (p.what === 'confirm') {
       r.okAt = now; r.pubAmt = Number(r.amount) || 0;
-      if (r.status === 'check') {                                                                   // this one replaces any pledge already held under the number
+      if (r.status === 'check') {                                                                   // this one replaces the pledge already held under the number
         all.filter(x => x.id !== r.id && String(x.mobile) === String(r.mobile) && yes_(x.test) === yes_(r.test) && x.status === 'confirmed').forEach(x => { x.status = 'removed'; x.updatedAt = now; put_('Pledges', PH, x); log_(x.id, 'replaced', 'by ' + r.id); });
         r.status = 'confirmed';
       }
