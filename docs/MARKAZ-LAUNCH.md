@@ -9,7 +9,7 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 | The rule for refunds if no land is bought | The page says it will be published before any money is collected |
 | A contact name, role and number for questions | Shown on the page once filled in as `help` in `markaz/config.js` |
 | The Chartered Accountant's answers on 80G and on foreign passport or OCI donors (FCRA) | The page promises neither |
-| An aalim's reading of the Khums, nazr and farsh wording | The page makes religious statements |
+| An aalim's reading of the Khums, and nazr wording | The page makes religious statements |
 | A Google Workspace account for the script | A free Gmail account sends about 100 emails a day, a Workspace account about 1,500. Every pledge uses two |
 
 ## 2. Set up the backend (about 20 minutes)

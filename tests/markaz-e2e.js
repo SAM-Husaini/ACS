@@ -16,7 +16,7 @@ const quick = async (p, next, amt = '100000') => { await p.click(`[data-amt="${a
 
 job('the whole journey, story to live results', 8781, 80, {}, async ({ s, page, shot, next, h2 }) => {
   const p = await page('?g=academy'); await shot(p, '00', 1200); await p.click('.hero [data-open="cover"]');
-  for (const k of ['cover', 'farsh', 'why', 'asked', 'plot', 'promises', 'khums']) { await shot(p, '01-' + k, k === 'farsh' ? 2600 : 900); await next(p); }
+  for (const k of ['cover', 'ask', 'why', 'asked', 'plot', 'promises', 'khums']) { await shot(p, '01-' + k, 900); await next(p); }
   await shot(p, '02-empty'); await next(p); assert.match(await p.textContent('#ae'), /1,000 or more/);
   await p.click('[data-amt="500000"]'); await shot(p, '03', 1500); await next(p); await next(p); assert.match(await p.textContent('#body'), /Please choose one payment/); await p.click('[data-n="12"]'); await shot(p, '04'); await next(p);
   await next(p); assert.match(await p.textContent('#body'), /closest/); await p.click('[data-v="certain"]'); await shot(p, '05'); await next(p);
@@ -53,7 +53,7 @@ job('large, duplicate, closed and full are each explained', 8786, 0, {}, async (
   s.env.props.MODE = 'closed'; delete s.env.cache.summary; await p.evaluate(() => localStorage.removeItem('markaz')); p = await page(); await p.waitForFunction(() => /closed for now/i.test(document.querySelector('#slive').textContent) || /opens soon/i.test(document.querySelector('#slive').textContent));
 });
 job('the opening: without sound, skipped, and not shown twice', 8787, 0, {}, async ({ page, shot }) => {
-  const p = await page('', false); await p.waitForSelector('#open:not([hidden])'); await shot(p, '20'); await p.click('[data-silent]'); await p.waitForFunction(() => /Muharram/.test(document.querySelector('#cap').textContent)); await shot(p, '21', 5200);
+  const p = await page('', false); await p.waitForSelector('#open:not([hidden])'); await shot(p, '20'); await p.click('[data-silent]'); await p.waitForFunction(() => /ghar bana liye/.test(document.querySelector('#cap').textContent)); await shot(p, '21', 5200);
   await p.click('[data-pause]'); const t = await p.textContent('#cap'); await p.waitForTimeout(1500); assert.equal(await p.textContent('#cap'), t); await p.click('.tell [data-quiet]'); await p.waitForSelector('#open', { state: 'hidden' }); await p.reload(); await p.waitForTimeout(400); assert.ok(await p.isHidden('#open'));
 });
 job('the Council page', 8788, 120, {}, async ({ s, page, shot }) => {

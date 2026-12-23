@@ -4,27 +4,28 @@ const Opening = (() => {
   // seconds into story.mp3, Roman Urdu, English. Times are the starts of the spoken lines.
   const LINES = [
     [0, 'Assalamu Alaikum.', 'Peace be upon you.'],
-    [2.4, 'Har Muharram, hum farsh-e-aza bichhate hain.', 'Every Muharram, we lay the floor of mourning.'],
-    [6.7, 'Majlis barpa hoti hai. Aansu bahte hain.', 'The majlis is held. Tears flow.'],
-    [11.4, 'Aur phir, farsh lapet diya jaata hai.', 'And then the floor is rolled up.'],
-    [15.8, 'Kyunke hamare paas apni koi mustaqil jagah nahin.', 'Because we have no permanent place of our own.'],
-    [20.7, 'Humne poocha: sab se pehli zaroorat kya hai?', 'We asked: what is the first need?'],
-    [24.8, 'Sab se oopar aaya: ek mustaqil Markaz. Apna Markaz.', 'One answer came first: a permanent Markaz. Our own.'],
-    [30.4, 'Jahan majlis ke liye jagah dhoondni na pade.', 'Where no one has to search for a place to hold a majlis.'],
-    [33.6, 'Bachche seekhein, buzurg baithein, gham ki ghadi mein darwaza khula mile.', 'Where children learn, elders gather, and the door is open in grief.'],
-    [40.6, 'Is Markaz aur Imambargah ke liye, hazaar gaz zameen chahiye.', 'This Markaz and Imambargah needs a thousand square yards of land.'],
-    [45.6, 'Zameen aur taameer mila kar, ek gaz, taqreeban ek lakh rupaye.', 'Land and building together, one square yard is about ₹1 lakh.'],
-    [50.5, 'Koi das gaz bichhayega, koi ek kona.', 'Some will lay ten square yards, some a corner of one.'],
-    [54.4, 'Magar farsh sab ka hoga.', "The floor will be everyone's."],
-    [57.1, 'Abhi koi raqam nahin deni. Sirf apna irada likhiye.', 'There is nothing to pay now. Only write what you intend.'],
-    [61.2, 'Aap ka naam sirf ACS ki Governing Council dekhegi.', 'Only the ACS Governing Council will see your name.'],
-    [65.4, 'Aaiye, woh farsh bichhayein, jise phir kabhi lapetna na pade.', 'Come, let us lay the floor that never has to be rolled up again.']];
+    [1.25, 'Hum ne Gurgaon mein apne ghar bana liye.', 'We have built our homes in Gurgaon.'],
+    [3.75, 'Magar apne gham ke liye, aaj bhi kisi aur ka darwaza dhoondte hain.', 'Yet for our grief, we still look for someone else’s door.'],
+    [7.85, 'Hamare bachche jaante hain, school kahan hai, mall kahan hai.', 'Our children know where the school is, and the mall.'],
+    [11.6, 'Kal woh poochhein, hamara Markaz kahan hai? To hum kya kahenge?', 'If tomorrow they ask, where is our Markaz? What will we say?'],
+    [15.15, 'Hamein hazaar gaz zameen chahiye.', 'We need a thousand square yards of land.'],
+    [17.3, 'Zameen aur taameer mila kar, ek gaz, taqreeban ek lakh rupaye.', 'Land and building together, one square yard is about ₹1 lakh.'],
+    [21.6, 'Hum jaante hain, har ghar ki apni zimmedariyan hain.', 'We know every home has its own responsibilities.'],
+    [24.8, 'Isliye raqam bhi aap tay karein, aur waqt bhi.', 'So the amount is yours to decide, and the time too.'],
+    [27.85, 'Koi das gaz dega, koi ek kona.', 'Some will give ten square yards, some a corner of one.'],
+    [30.4, 'Namaz mein koi nahin poochhega, kaun sa kona kis ka hai.', 'In prayer, no one will ask whose corner is whose.'],
+    [33.9, 'Abhi koi raqam nahin deni. Sirf apna irada likhiye.', 'There is nothing to pay now. Only write what you intend.'],
+    [37.35, 'Aap ka naam, sirf ACS ki Governing Council dekhegi.', 'Only the ACS Governing Council will see your name.'],
+    [40.95, 'Magar poori community ka irada, sab live dekh sakenge, badhta hua.', 'But everyone will see the whole community’s commitment, live, as it grows.'],
+    [45.45, 'Taake jab koi bachcha poochhe, hamara Markaz kahan hai?', 'So that when a child asks, where is our Markaz?'],
+    [48.7, 'To hum uska haath pakdein, aur kahein: chalo, dikhate hain.', 'We take their hand and say: come, we’ll show you.']];
   // what the picture does, at the word that calls for it
   const all = 1000 * YARD, ACTS = [
-    [0, () => floor({})], [5.2, () => floor({ theirs: all, over: 2600 })], [13, () => floor({ over: 1700 })],
-    [27.4, () => home(true)], [40.6, () => { home(false); floor({}); }], [43.3, () => sum('1,000 square yards')], [45.6, () => sum('')],
-    [47.6, () => floor({ mine: YARD, at: 499, close: true, room: 1.2 })], [49.2, () => sum('About ₹1 lakh')], [50.5, () => { sum(''); floor({ mine: 10 * YARD, at: 495, close: true, room: 1.7 }); }], [54.4, () => floor({ theirs: all, over: 2600, fresh: true })],
-    [65.4, () => home(true)]];
+    [0, () => { home(false); floor({}); }], [15.5, () => sum('1,000 square yards')], [17.3, () => sum('')],
+    [19.1, () => floor({ mine: YARD, at: 499, close: true, room: 1.2 })], [20.5, () => sum('About ₹1 lakh')],
+    [24.8, () => sum('')], [27.9, () => floor({ mine: 10 * YARD, at: 495, close: true, room: 1.7 })],
+    [30.4, () => floor({ theirs: 400 * YARD, over: 1800, fresh: true })], [41, () => floor({ theirs: 800 * YARD, over: 3200 })],
+    [45.4, () => floor({ theirs: all, over: 1800 })], [48.7, () => home(true)]];
   const box = $('#open'), PLAY = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 1.5v15l13-7.5z"/></svg>', PAUSE = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>';
   let au = null, plot = null, line = -1, act = -1, raf = 0;
   /** Stands in for the audio when someone wants the story without sound. */
@@ -45,7 +46,7 @@ const Opening = (() => {
   const api = {
     on: false,
     show() {
-      if (!sound) { sound = new Audio('story.mp3'); sound.preload = 'auto'; still = Clock(LINES[LINES.length - 1][0] + 8); for (const x of [sound, still]) { x.onplay = x.onpause = face; x.onended = () => { box.classList.add('end'); store.set('markaz-heard', 1); $('[data-from]').focus({ preventScroll: true }); }; } plot = Plot($('#oplot')); }
+      if (!sound) { sound = new Audio('story.mp3'); sound.preload = 'auto'; still = Clock(LINES[LINES.length - 1][0] + 5); for (const x of [sound, still]) { x.onplay = x.onpause = face; x.onended = () => { box.classList.add('end'); store.set('markaz-heard', 1); $('[data-from]').focus({ preventScroll: true }); }; } plot = Plot($('#oplot')); }
       au = sound; reset(); api.on = true; box.hidden = false; $('#site').inert = true; document.body.style.overflow = 'hidden'; $('[data-play]').focus({ preventScroll: true });
     },
     play(silent) { au = silent ? still : sound; au.currentTime = 0; au.play().then(() => { box.classList.add('told'); $('#pp').focus({ preventScroll: true }); }, () => { $('#gm').textContent = 'The sound did not start. Please check your connection and tap again, or read the story without sound.'; }); },
