@@ -21,18 +21,25 @@ const Opening = (() => {
     [48.7, 'To hum uska haath pakdein, aur kahein: chalo, dikhate hain.', 'We take their hand and say: come, we’ll show you.']];
   // what the picture does, at the word that calls for it
   const all = 1000 * YARD, ACTS = [
-    [0, () => { home(false); floor({}); }], [15.5, () => sum('1,000 square yards')], [17.3, () => sum('')],
-    [19.1, () => floor({ mine: YARD, at: 499, close: true, room: 1.2 })], [20.5, () => sum('About ₹1 lakh')],
-    [24.8, () => sum('')], [27.9, () => floor({ mine: 10 * YARD, at: 495, close: true, room: 1.7 })],
-    [30.4, () => floor({ theirs: 400 * YARD, over: 1800, fresh: true })], [41, () => floor({ theirs: 800 * YARD, over: 3200 })],
-    [45.4, () => floor({ theirs: all, over: 1800 })], [48.7, () => home(true)]];
+    [0, () => scene('homes')], [3.75, () => scene('doors')], [7.85, () => scene('map')], [11.6, () => scene('map ask')],
+    [15.15, () => { scene(''); floor({}); count(1000, ' square yards'); }], [17.3, () => sum('')],
+    [19.1, () => floor({ mine: YARD, at: 499, close: true, room: 1.2 })], [20.4, () => sum('About ₹1 lakh')],
+    [21.6, () => { sum(''); scene('load'); }], [24.8, () => scene('choose')],
+    [27.85, () => { scene(''); floor({ mine: 10 * YARD, at: 495, close: true, room: 1.7 }); }], [29.2, () => floor({ mine: YARD / 4, at: 499, close: true, room: 1.4 })],
+    [30.4, () => scene('pray')], [33.9, () => scene('write')], [37.35, () => scene('seal')],
+    [40.95, () => { scene(''); floor({ theirs: 180 * YARD, over: 700, fresh: true }); sum('Live', true); }], [42.3, () => floor({ theirs: all, over: 2600 })],
+    [45.45, () => { sum(''); scene('map ask'); }], [48.7, () => scene('map found')], [50.75, () => home(true)]];
   const box = $('#open'), PLAY = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 1.5v15l13-7.5z"/></svg>', PAUSE = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>';
   let au = null, plot = null, line = -1, act = -1, raf = 0;
   /** Stands in for the audio when someone wants the story without sound. */
   function Clock(len) { let t = 0, from = 0, end = 0; const c = { duration: len, paused: true, get currentTime() { return c.paused ? t : Math.min(len, t + (performance.now() - from) / 1000); }, set currentTime(v) { t = v; from = performance.now(); },
     play() { from = performance.now(); c.paused = false; end = setTimeout(() => { t = len; c.paused = true; c.onended(); }, (len - t) * 1000); c.onplay(); return Promise.resolve(); }, pause() { if (c.paused) return; t = c.currentTime; c.paused = true; clearTimeout(end); c.onpause(); } }; return c; }
   let sound = null, still = null;
-  const floor = n => plot.set(n), home = v => box.classList.toggle('home', v), sum = t => { if (t) $('#sum').textContent = t; $('#sum').classList.toggle('on', !!t); };
+  const floor = n => plot.set(n), home = v => box.classList.toggle('home', v), sum = (t, live) => { const e = $('#sum'); if (t) { e.textContent = t; e.classList.toggle('live', !!live); } e.classList.toggle('on', !!t); };
+  /** Shows a drawn scene in place of the floor. An empty name brings the floor back. */
+  let drawn = '';
+  const scene = n => { box.classList.toggle('drawn', !!n); $('#scn').classList.toggle('on', !!n); const w = n.split(' ')[0]; if (n) { if (w !== drawn) $('#scn').innerHTML = Scenes.draw(w); $('#scn').dataset.on = n; } drawn = w; };
+  const count = (n, unit) => { const t0 = performance.now(), me = act, step = () => { const k = calm() ? 1 : Math.min(1, (performance.now() - t0) / 1300); if (act !== me) return; sum(Math.round(n * (1 - Math.pow(1 - k, 3))).toLocaleString('en-IN') + unit); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); };
   const at = (list, t) => { let i = -1; while (i + 1 < list.length && list[i + 1][0] <= t) i++; return i; };
   function frame() {
     const t = au.currentTime, i = at(LINES, t), a = at(ACTS, t);
@@ -41,8 +48,8 @@ const Opening = (() => {
     $('#prog').style.setProperty('--p', au.duration ? t / au.duration : 0);
     raf = au.paused ? 0 : requestAnimationFrame(frame);
   }
-  const face = () => { const p = au.paused; $('#pp').innerHTML = p ? PLAY : PAUSE; $('#pp').setAttribute('aria-label', p ? 'Play' : 'Pause'); if (!p && !raf) raf = requestAnimationFrame(frame); };
-  function reset() { line = act = -1; box.classList.remove('told', 'home', 'end', 'out'); sum(''); $('#cap').innerHTML = ''; }
+  const face = () => { const p = au.paused; box.classList.toggle('hold', p && !box.classList.contains('end')); $('#pp').innerHTML = p ? PLAY : PAUSE; $('#pp').setAttribute('aria-label', p ? 'Play' : 'Pause'); if (!p && !raf) raf = requestAnimationFrame(frame); };
+  function reset() { line = act = -1; box.classList.remove('told', 'home', 'end', 'out', 'hold'); sum(''); scene(''); $('#cap').innerHTML = ''; }
   const api = {
     on: false,
     show() {
