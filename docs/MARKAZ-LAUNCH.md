@@ -6,7 +6,7 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 
 | Needed | Why |
 |---|---|
-| The Council's agreement to the refund rule, checked by the Chartered Accountant | The page now states it: 24 months to sign for land, then each donor chooses a full refund or another use, paid within 60 days |
+| Before any money is collected: a refund policy approved by the General Body | The page makes only a broad promise, and says the exact policy will go to the General Body first |
 | The WhatsApp number of the Secretary of ACS | The page and receipt name the office, not the person. Put the number in `help.phone` in `markaz/config.js` and in `SECRETARY_PHONE` below |
 | The Chartered Accountant's answers on 80G and on foreign passport or OCI donors (FCRA) | The page promises neither |
 | An aalim's reading of the Khums, and nazr wording | The page makes religious statements |
