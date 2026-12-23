@@ -53,7 +53,7 @@ const Pages = (() => {
 
   return { enter, live, turn, parts, faq, reset() { at = {}; }, views: {
     markaz: (to, cta) => `<div class="view"><div class="in"><h1>Walk through it with us</h1>${parts('markaz', [
-      ['Rooms', () => `<div class="night">${house()}</div><div id="room" class="room" aria-live="polite">${say()}</div><p class="fine">Touch any room. These are ideas. There is no plot or design yet.</p>`],
+      ['Rooms', () => `<div class="night">${house()}</div><div id="room" class="room" aria-live="polite">${say()}</div><p class="fine">Touch any room. Ideas only: the pictures show no real plot or design.</p>`],
       ['Our year', () => `<div class="night small">${house(YEAR[moment][2])}</div><div class="chips three" role="group" aria-label="Moments in our year">${YEAR.map(([t], i) => `<button data-moment="${i}" aria-pressed="${i === moment}">${t}</button>`).join('')}</div><div id="room" class="room" aria-live="polite">${year()}</div>`],
       ['Size', `<h2>1,000 square yards</h2><p>About 9,000 square feet, or ten badminton courts side by side.</p><div class="courts" aria-hidden="true">${'<i></i>'.repeat(10)}</div>`],
       ['Cost', `<h2>₹10 crore, in two halves</h2><div class="half"><div><b>₹5 crore</b>to buy the land</div><div><b>₹5 crore</b>to build on it</div></div><p>₹1&nbsp;lakh lays one square yard, land and building together. Any part counts.</p><p class="fine">Early estimates, before stamp duty and registration.</p><button class="btn" data-open="${to}">${cta}</button>`]])}</div></div>`,

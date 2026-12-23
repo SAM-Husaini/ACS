@@ -18,8 +18,8 @@ const at_ = at;
 const quick = async (p, next, amt = '100000') => { await p.click(`[data-amt="${amt}"]`); await next(p); await when(p); await at(p, 'bring'); await p.waitForTimeout(650); await next(p); await at(p, 'about'); await about(p); await next(p); await p.check('#ok'); await p.check('#agree'); await next(p); await p.waitForSelector('#code'); };
 
 job('the whole journey, story to live results', 8781, 80, {}, async ({ s, page, shot, next, h2 }) => {
-  const p = await page('?g=academy'); await shot(p, '00', 1200); await p.evaluate(() => to('cover'));
-  for (const k of ['cover', 'ask', 'why', 'asked', 'plot', 'promises', 'khums']) { await shot(p, '01-' + k, 900); await next(p); }
+  const p = await page('?g=academy'); await shot(p, '00', 1200); await p.evaluate(() => to('asked'));
+  for (const k of ['asked', 'plot', 'promises', 'khums']) { await shot(p, '01-' + k, 900); await next(p); }
   await at(p, 'two'); await shot(p, '02'); await next(p); await shot(p, '02-empty'); await next(p); assert.match(await p.textContent('#ae'), /1,000 or more/);
   await p.click('[data-amt="500000"]'); await shot(p, '03', 1500); await next(p); await next(p); assert.match(await p.textContent('#body'), /tap a month/); await p.click('[data-mon="1"]'); await p.locator('[data-q=by]').nth(3).click(); await shot(p, '04'); await p.click('[data-q=sure][data-v=certain]');
   await at(p, 'bring'); await p.waitForTimeout(650); await shot(p, '05'); assert.match(await p.textContent('[data-next]'), /Nothing just now/); await p.click('[data-amt="200000"]'); assert.match(await p.textContent('[data-next]'), /^Next$/); await next(p);
@@ -65,7 +65,7 @@ job('the tabs: each is one phone screen, and Back returns', 8789, 80, {}, async 
   for (const [k, w] of [['floor', /squares are pledged/], ['markaz', /Walk through/], ['more', /More about/]]) { await p.click(`.tabs [data-tab="${k}"]`); await p.waitForFunction(r => new RegExp(r).test(document.querySelector('.view').textContent), w.source); assert.equal(await at(), k); await shot(p, '30-' + k); }
   await p.goBack(); assert.equal(await at(), 'markaz'); await p.goBack(); await p.goBack(); assert.equal(await at(), 'home'); assert.ok(await p.isVisible('.hero .btn'));
   await p.click('.tabs .add'); await at2('two'); await p.click('[data-next]'); await p.waitForSelector('#amt'); await p.click('[data-amt="200000"]'); await p.click('[data-next]'); await p.click('.tabs [data-tab="markaz"]'); await p.waitForSelector('#app', { state: 'hidden' }); assert.equal(await at(), 'markaz'); await p.click('.tabs .add'); await at(p, 'when'); assert.equal(await p.evaluate(() => S.p.amount), 200000); await p.click('.tabs [data-tab="home"]');
-  await p.evaluate(() => to('cover')); await p.waitForSelector('.tabs.low'); await p.click('.tabs .add'); await at2('two'); await p.click('[data-next]'); await p.waitForSelector('#amt'); await p.click('.tabs [data-tab="home"]'); await p.click('.hero .btn'); await p.waitForSelector('#amt'); await p.goBack(); await p.waitForSelector('#app', { state: 'hidden' }); assert.equal(await at(), 'home');
+  await p.evaluate(() => to('asked')); await p.waitForSelector('.tabs.low'); await p.click('.tabs .add'); await at2('two'); await p.click('[data-next]'); await p.waitForSelector('#amt'); await p.click('.tabs [data-tab="home"]'); await p.click('.hero .btn'); await p.waitForSelector('#amt'); await p.goBack(); await p.waitForSelector('#app', { state: 'hidden' }); assert.equal(await at(), 'home');
   assert.ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
 });
 job('the pages: rooms light up, and every page in More opens, returns and fits', 8790, 80, {}, async ({ page, shot }) => {

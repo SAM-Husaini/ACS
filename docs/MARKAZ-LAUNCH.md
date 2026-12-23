@@ -9,8 +9,20 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 | Before any money is collected: a refund policy approved by the General Body | The page makes only a broad promise, and says the exact policy will go to the General Body first |
 | The WhatsApp number of the Secretary of ACS | The page and receipt name the office, not the person. Put the number in `help.phone` in `markaz/config.js` and in `SECRETARY_PHONE` below |
 | The Chartered Accountant's answers on 80G and on foreign passport or OCI donors (FCRA) | The page promises neither |
-| An aalim's reading of the Khums, and nazr wording | The page makes religious statements |
+| An aalim's reading of the Khums wording, and of "sincere niyyat, not a nazr, an ahd or an oath" | The page makes religious statements |
+| A lawyer's reading of the two declarations on the check page and in the receipt, and of what we say we do with people's details | The wording is a draft. The main duties of the data protection law (DPDP Act) begin on 13 May 2027, while the register is still in use |
+| An architect's view of the rooms against ₹5 crore | The Markaz page shows 14 rooms, as ideas |
+| The Secretary's consent to show the office's number | It will be public |
+| `markaz/story.mp3` recorded in the approved script | Until it is replaced, the captions and the voice do not match |
 | A Google Workspace account for the script | A free Gmail account sends about 100 emails a day, a Workspace account about 1,500. Every pledge uses two |
+
+## What a person does
+
+1. Hears the story, about 90 seconds, or skips it.
+2. Makes **Pledge 1**, "How much money can I contribute?", **Pledge 2**, "How much contribution can I bring in?", or both. Each asks how much, by when and how sure.
+3. Gives a few details, ticks two boxes (true details and lawful money; use of their details) and types one code.
+
+Nobody pays anything. The kind of money is Hadiya unless they change it on the check page.
 
 ## 2. Set up the backend (about 20 minutes)
 
@@ -43,12 +55,13 @@ Send keys one to one, never in a group. To cancel a key, change its value.
 1. With `MODE` at `test`, make a pledge on your own phone. With `PHONE_OTP` at `whatsapp`, try one Indian and one overseas number, and the email fallback. Check the code, the receipt, the change and the withdrawal.
 2. Open the Council page with each key.
 3. Set `MODE` to `live`. Test rows stay in the Sheet, marked, and are never counted.
-4. Share the link. To see which group a pledge came from, add a short word: `.../markaz/?g=academy`, `?g=ladies`, `?g=council`.
+4. Send the link to yourself on WhatsApp first, and check that the picture and the title "ACS Gurgaon Markaz" appear. WhatsApp remembers what it first sees.
+5. Share the link. To see which group a pledge came from, add a short word: `.../markaz/?g=academy`, `?g=ladies`, `?g=council`.
 
 ## 4. Every week
 
 - **Waiting**: call each large or doubtful pledge, then confirm it.
-- **Payments sheet**: one row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for the person's own money, `others` for money they brought), `note`.
+- **Payments sheet**: one row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for pledge 1, the person's own money; `others` for pledge 2, money they brought in), `note`.
 - **Due**: write to people before their first date.
 - Do not sort or delete rows in the Pledges sheet while the register is live. Use the Council page.
 
