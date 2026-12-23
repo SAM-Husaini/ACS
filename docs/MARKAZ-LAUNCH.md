@@ -32,13 +32,15 @@ Script properties (Project settings > Script properties):
 | `SECRETARY_PHONE` | The Secretary's WhatsApp number, for the receipt. Change it when the Secretary changes |
 | `MAIL_RESERVE` | `400` on a Workspace account, leave empty on a free one |
 | `CODES_HOUR` | `300`, the most codes in one hour |
+| `PHONE_OTP` | Empty: the code goes by email. `whatsapp`: it goes to the mobile on WhatsApp, with email as the fallback |
+| `WA_KEY`, `WA_OTP` | The AiSensy API key, and a live API campaign on the approved `acs_survey_code` template. The survey's campaign was stopped on 23 December 2026, so make a new one. The AiSensy plan must be active: it ends on 3 January 2027 unless the cancellation is undone |
 | `LARGE_FROM` | `1000000`. A pledge this size joins the public total after a personal call |
 
 Send keys one to one, never in a group. To cancel a key, change its value.
 
 ## 3. Test, then open
 
-1. With `MODE` at `test`, make a pledge on your own phone. Check the code, the receipt, the change and the withdrawal.
+1. With `MODE` at `test`, make a pledge on your own phone. With `PHONE_OTP` at `whatsapp`, try one Indian and one overseas number, and the email fallback. Check the code, the receipt, the change and the withdrawal.
 2. Open the Council page with each key.
 3. Set `MODE` to `live`. Test rows stay in the Sheet, marked, and are never counted.
 4. Share the link. To see which group a pledge came from, add a short word: `.../markaz/?g=academy`, `?g=ladies`, `?g=council`.

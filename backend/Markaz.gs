@@ -2,7 +2,7 @@
  * ACS Markaz Donation Register: backend (Google Apps Script, bound to its OWN Google Sheet).
  *
  * Keep this apart from the survey backend. The survey promised anonymity; this register holds names.
- * No payment is ever taken here. A pledge is an intention, confirmed by a code sent to the person's email.
+ * No payment is ever taken here. A pledge is an intention, confirmed by one code: on WhatsApp when PHONE_OTP is whatsapp, otherwise by email.
  *
  * Script properties (Project settings > Script properties). setup() creates the two keys.
  *   MODE         test | live | closed   (default test: everything works, rows are marked test and never counted once live)
@@ -10,6 +10,8 @@
  *   COUNCIL_KEY  the Council page with names, to read only. The other members of the Governing Council.
  *   LARGE_FROM   rupees; a pledge this size joins the public total only after the President or Treasurer confirms it (default 1000000)
  *   CODES_HOUR   the most codes sent in one hour (default 300), so that nobody can use up the day's emails
+ *   PHONE_OTP    whatsapp = the code goes to the mobile on WhatsApp, and to the email if WhatsApp fails or the person asks. Empty = email only
+ *   WA_KEY, WA_OTP  the AiSensy key, and the name of its API campaign on the approved Authentication template. While MODE is test and these are empty, the code is written to the Log sheet instead
  *   MAIL_RESERVE emails kept back for codes before receipts are sent (default 40; about 400 on a Workspace account)
  *   SNAP, NEWS, LAST  kept by the script: the figures on public show, the pledges waiting to join them, the last number given
  *   APP_URL      the public address of the register, used in emails
@@ -20,9 +22,9 @@ const VERSION = 'markaz-1.1';
 const FUND = 4707702;          // audited Building Fund, 31 March 2026
 const TARGET = 100000000, PEOPLE_GOAL = 500, MIN_GROUP = 5;
 const MIN_AMT = 1000, MAX_AMT = 100000000, MAX_SRC = 10;
-const CODE_TTL = 1800, COOLDOWN = 45, MAX_TRIES = 5, PER_HOUR = 5, PENDING_DAYS = 14, FORGET_DAYS = 30, PER_EMAIL = 3;
+const CODE_TTL = 1800, COOLDOWN = 45, MAX_TRIES = 5, PER_HOUR = 5, PENDING_DAYS = 14, FORGET_DAYS = 30, PER_EMAIL = 3, AISENSY = 'https://backend.aisensy.com/campaign/t1/api/v2';
 
-const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','link','pubAmt','okAt','thankedAt','receiptAt','sessHash'];
+const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','link','pubAmt','okAt','thankedAt','receiptAt','sessHash','proved'];   // proved: 'mobile' or 'email', whichever the code went to
 const SH = ['pledgeId','who','amount','by','stage','passport','place'];
 const YH = ['date','pledgeId','amount','from','note'];   // from: leave empty for the person's own money, write "others" for money they brought
 const NH = ['token','at','test','name','mobile','email','amount','link','state'];
@@ -126,26 +128,42 @@ function doPost(e){
   }
 }
 
-/* ---------- the email code ---------- */
+/* ---------- the code: one only, on WhatsApp or by email ---------- */
 function bump_(key, max){ const c = CacheService.getScriptCache(), n = Number(c.get(key) || 0); if (n >= max) return false; c.put(key, String(n + 1), 3600); return true; }
+function whatsapp_(to, code){
+  const key = prop_('WA_KEY'), name = prop_('WA_OTP');
+  if (!key || !name) { if (mode_() !== 'test') return false; log_('', 'test code', code + ' for ' + to.slice(-4)); return true; }
+  try {   // the same request as deliverOtp_() in the survey backend: the code goes in the text and in the copy button
+    const r = UrlFetchApp.fetch(AISENSY, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ apiKey: key, campaignName: name, destination: to, userName: 'Friend', templateParams: [code],
+      buttons: [{ type: 'button', sub_type: 'url', index: 0, parameters: [{ type: 'text', text: code }] }], source: 'acs-markaz-otp' }) });
+    if (r.getResponseCode() < 300) return true; console.error('AiSensy answered ' + r.getResponseCode());
+  } catch (x) { console.error(x); }
+  return false;
+}
+/** WhatsApp first. If it cannot be sent, the email code goes at once, so that nobody is stopped at the last step. */
 function send_(p){
+  const wa = prop_('PHONE_OTP').toLowerCase() === 'whatsapp' && p.via !== 'email', r = code_(p, wa ? 'mobile' : 'email');
+  return wa && r.error === 'wa' ? code_(p, 'email') : r;
+}
+function code_(p, via){
   if (mode_() === 'closed') return { ok: false, error: 'closed' };
   if (p.website) return { ok: true, token: rand_(32), cooldown: COOLDOWN };   // a hidden box only robots fill in
   const o = pledge_(p), cid = clean_(p.cid, 40); if (!cid) return { ok: false, error: 'bad' };
-  const cache = CacheService.getScriptCache(), who = sha_(o.email).slice(0, 24), same = sha_(cid + JSON.stringify(o)).slice(0, 24), cd = JSON.parse(cache.get('cd:' + who) || 'null');
-  if (cd) return cd.same === same ? { ok: true, token: cd.token, cooldown: COOLDOWN } : { ok: false, error: 'wait', wait: COOLDOWN };   // the first answer was lost on the way: give it again
+  const cache = CacheService.getScriptCache(), wa = via === 'mobile', who = sha_(wa ? o.mobile : o.email).slice(0, 24), same = sha_(cid + JSON.stringify(o)).slice(0, 24), cd = JSON.parse(cache.get('cd:' + who) || 'null');
+  if (cd) return cd.same === same ? { ok: true, token: cd.token, cooldown: COOLDOWN, via: via } : { ok: false, error: 'wait', wait: COOLDOWN };   // the first answer was lost on the way: give it again
   const token = rand_(32), code = ('000000' + parseInt(rand_(12), 16) % 1000000).slice(-6);
   const wait = { token: token, at: new Date().toISOString(), test: mode_() === 'test', name: o.name, mobile: o.mobile, email: o.email, amount: o.amount, link: o.link };
-  let why = MailApp.getRemainingDailyQuota() < 1 ? 'full' : '';
+  let why = !wa && MailApp.getRemainingDailyQuota() < 1 ? 'full' : '';
   if (!why && (!bump_('e:' + who, PER_HOUR) || !bump_('all', Number(prop_('CODES_HOUR')) || 300))) return { ok: false, error: 'limit' };
   if (!why) try {
     cache.put('cd:' + who, JSON.stringify({ same: same, token: token }), COOLDOWN);
-    cache.put('t:' + token, JSON.stringify({ h: sha_(code + '|' + token), cid: cid, tries: 0, till: Date.now() + CODE_TTL * 1000, o: o }), 4 * CODE_TTL);   // a full cache drops what expires soonest, so codes are given the longest life and checked against till
-    MailApp.sendEmail({ to: o.email, name: 'ACS Gurgaon, Markaz Register', subject: code + ' is your Markaz pledge code',
+    cache.put('t:' + token, JSON.stringify({ h: sha_(code + '|' + token), cid: cid, tries: 0, till: Date.now() + CODE_TTL * 1000, o: o, via: via }), 4 * CODE_TTL);   // a full cache drops what expires soonest, so codes are given the longest life and checked against till
+    if (wa) { if (!whatsapp_(o.mobile, code)) { why = 'wa'; cache.remove('cd:' + who); cache.remove('t:' + token); } }
+    else MailApp.sendEmail({ to: o.email, name: 'ACS Gurgaon, Markaz Register', subject: code + ' is your Markaz pledge code',
       body: 'Assalamu Alaikum,\n\nYour code is ' + code + '. Type it on the page where you made your pledge. It works for 30 minutes.\n\nIf you did not ask for this, please ignore this email. No pledge is counted without the code, and what was typed is deleted after ' + PENDING_DAYS + ' days.\n\nAhlebait Cultural Society, Gurgaon' });
   } catch (x) { console.error(x); why = 'mail'; cache.remove('cd:' + who); }
-  try { locked_(() => add_('Pending', NH, [Object.assign(wait, { state: { full: 'daily email limit', mail: 'email failed' }[why] || 'code sent' })])); } catch (x) { console.error(x); }   // the person already has the code: never fail for this
-  return why ? { ok: false, error: why } : { ok: true, token: token, cooldown: COOLDOWN };
+  try { locked_(() => add_('Pending', NH, [Object.assign(wait, { state: { full: 'daily email limit', mail: 'email failed', wa: 'WhatsApp failed' }[why] || 'code sent' })])); } catch (x) { console.error(x); }   // the person already has the code: never fail for this
+  return why ? { ok: false, error: why } : { ok: true, token: token, cooldown: COOLDOWN, via: via };
 }
 
 function verify_(p){
@@ -161,7 +179,7 @@ function verify_(p){
     }
     if (st.done) return st.done;                       // the first answer was lost on a weak connection; say it again
     if (mode_() === 'closed') return { ok: false, error: 'closed' };
-    st.done = save_(st.o); cache.put('t:' + token, JSON.stringify(st), 4 * CODE_TTL);
+    st.done = save_(st.o, st.via); cache.put('t:' + token, JSON.stringify(st), 4 * CODE_TTL);
     const N = read_('Pending', NH), row = N.rows.filter(r => r.token === token)[0]; if (row) { row.state = 'confirmed'; put_('Pending', NH, row); }
     return st.done;
   });
@@ -169,14 +187,15 @@ function verify_(p){
   return res;
 }
 
-/** The mobile number is the person: one number, one pledge. With the same email the new pledge replaces the old at once. With another email it waits for a call, because the code proves only the email, and nobody may overwrite a pledge by typing someone else's number. */
-function save_(o){
+/** The mobile number is the person: one number, one pledge. With the same email, or with a code sent to the mobile itself, the new pledge replaces the old at once. With another email and only an email code it waits for a call, so that nobody can overwrite a pledge by typing someone else's number. */
+function save_(o, via){
   const now = new Date().toISOString(), test = mode_() === 'test', P = read_('Pledges', PH), box = box_(o.email), sess = rand_(32), big = large_();
   const same = P.rows.filter(r => String(r.mobile) === o.mobile && yes_(r.test) === test && r.status !== 'removed');
-  const old = same.filter(r => r.email === o.email && r.status !== 'check')[0] || same.filter(r => r.email === o.email)[0];
-  const clash = same.some(r => r.email !== o.email && r.status === 'confirmed') || P.rows.filter(r => r !== old && r.status === 'confirmed' && yes_(r.test) === test && box_(r.email) === box).length >= PER_EMAIL;
-  const row = Object.assign({}, old || {}, o, { test: test, updatedAt: now, sessHash: sha_(sess), receiptAt: '' });
+  const sure = via === 'mobile', old = (sure && same.filter(r => r.status === 'confirmed')[0]) || same.filter(r => r.email === o.email && r.status !== 'check')[0] || same.filter(r => r.email === o.email)[0];
+  const clash = (!sure && same.some(r => r.email !== o.email && r.status === 'confirmed')) || P.rows.filter(r => r !== old && r.status === 'confirmed' && yes_(r.test) === test && box_(r.email) === box).length >= PER_EMAIL;
+  const row = Object.assign({}, old || {}, o, { test: test, updatedAt: now, sessHash: sha_(sess), receiptAt: '', proved: sure ? 'mobile' : 'email' });
   row.status = clash && !(old && old.status === 'confirmed') ? 'check' : 'confirmed';
+  if (sure && row.status === 'confirmed') same.filter(r => r !== old && r.status === 'check').forEach(r => { r.status = 'removed'; r.updatedAt = now; put_('Pledges', PH, r); });   // earlier tries that were waiting for a call
   if (!old) { row.id = nextId_(P.rows); setProp_('LAST', row.id.slice(1)); row.createdAt = now; }
   // what the public total shows: small pledges at once, large ones only after a person has confirmed them
   const shown = old && old.status === 'confirmed' ? pub_(old) : 0, needs = o.amount >= big && o.amount > shown;

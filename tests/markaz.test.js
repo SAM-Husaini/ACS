@@ -144,7 +144,7 @@ test('one mailbox cannot stand for a crowd', () => { const e = env(), q = []; fo
 test('a number is never reused after a row is deleted by hand', () => { const e = env(); pledge(e); pledge(e); e.sheet('Pledges').deleteRow(3); assert.equal(pledge(e).id, 'M0003'); });
 test('hand edits: a month turned into a date, and a column that has moved', () => {
   const e = env(), a = pledge(e), sh = e.sheet('Pledges'), c = sh.data[0].indexOf('start'); sh.data[1][c] = new Date('2027-04-30T18:30:00Z'); assert.equal(council(e).pledges[0].start, '2027-05');
-  sh.data.forEach((r, i) => r.unshift(i ? 'my note' : 'Treasurer')); assert.ok(e.post({ action: 'mark', key: NAMES, id: a.id, what: 'thanked' }).ok);
+  sh.insertColumnsAfter(1, 1); sh.data.forEach((r, i) => r.unshift(i ? 'my note' : 'Treasurer')); assert.ok(e.post({ action: 'mark', key: NAMES, id: a.id, what: 'thanked' }).ok);
   const row = e.rowsOf('Pledges')[0]; assert.deepEqual([row.Treasurer, row.id, row.name], ['my note', a.id, a.b.who.name]);
 });
 test('thirty days after a withdrawal nothing names the person', () => { const e = env(), a = pledge(e); e.post({ action: 'withdraw', id: a.id, sess: a.sess }); e.setNow(T0 + 31 * 86400000); e.api.hourly(); const t = JSON.stringify(e.rowsOf('Pledges')); for (const k of ['name', 'email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); });
@@ -162,3 +162,23 @@ test('money from elsewhere says where, and foreign money is marked', () => {
   pledge(e, src({})); pledge(e, src({ who: 'A trust or foundation', passport: '' })); pledge(e, src({ place: 'Gurgaon' }));
   assert.deepEqual(council(e).pledges.map(p => p.srcs[0].place + '|' + p.srcs[0].passport).sort(), ['Gurgaon|', 'The Gulf|Indian passport', 'The Gulf|Registered abroad']);
 });
+
+/* ---------- the code on WhatsApp ---------- */
+const WA = { PHONE_OTP: 'whatsapp', WA_KEY: 'k', WA_OTP: 'markaz_otp' }, wcode = e => e.fetches.at(-1).body.templateParams[0];
+function wapp(e, x) { const b = body(x), s = e.post(b); assert.deepEqual([s.ok, s.via], [true, 'mobile']); return Object.assign(e.post({ action: 'verify', token: s.token, code: wcode(e), cid: b.cid }), { b }); }
+test('one code on WhatsApp is enough, and no email code is sent', () => {
+  const e = env({ props: WA }), a = wapp(e); assert.equal(a.id, 'M0001'); assert.equal(e.fetches[0].body.destination, '91' + a.b.who.mobile); assert.equal(e.mails.filter(m => /code$/.test(m.subject)).length, 0); assert.equal(e.rowsOf('Pledges')[0].proved, 'mobile');
+  e.advance(60000); const c = wapp(e, { amount: 300000, who: { mobile: a.b.who.mobile, email: 'new@example.com' } }); assert.deepEqual([c.id, c.was, c.check, e.rowsOf('Pledges').length], ['M0001', 100000, false, 1], 'a proved number replaces its own pledge, even with a new email');
+});
+test('the email fallback: when asked for, and by itself when WhatsApp fails', () => {
+  const e = env({ props: WA }), b = body(); assert.equal(e.post(b).via, 'mobile'); const s = e.post(Object.assign({}, b, { via: 'email' })); assert.equal(s.via, 'email', 'no waiting to switch'); assert.ok(e.post({ action: 'verify', token: s.token, code: e.code(), cid: b.cid }).id);
+  const f = env({ props: Object.assign({}, WA, { WA_KEY: '' }) }), c = body(), t = f.post(c); assert.equal(t.via, 'email'); assert.ok(f.post({ action: 'verify', token: t.token, code: f.code(), cid: c.cid }).id); assert.equal(f.rowsOf('Pledges')[0].proved, 'email');
+});
+test('an email code cannot overwrite the pledge of someone else’s number; the number’s own code settles it', () => {
+  const e = env({ props: WA }), a = wapp(e); e.advance(60000); const b = body({ amount: 900000, via: 'email', who: { mobile: a.b.who.mobile, email: 'x@example.com' } }), s = e.post(b); assert.equal(e.post({ action: 'verify', token: s.token, code: e.code(), cid: b.cid }).check, true); assert.equal(e.fresh().people, 1);
+  e.advance(60000); wapp(e, { amount: 200000, who: a.b.who }); assert.deepEqual(e.rowsOf('Pledges').map(x => [x.amount, x.status]), [[200000, 'confirmed'], [900000, 'removed']]);
+});
+test('WhatsApp codes: a pause between them and five an hour for one number', () => {
+  const e = env({ props: WA }), who = { mobile: '9811100000' }, ask = () => e.post(body({ who })); assert.ok(ask().ok); assert.equal(ask().error, 'wait'); for (let i = 0; i < 4; i++) { e.advance(46000); assert.ok(ask().ok); } e.advance(46000); assert.equal(ask().error, 'limit'); assert.equal(e.fetches.length, 5);
+});
+test('email is the default until WhatsApp is switched on', () => { const e = env(); assert.equal(e.post(body()).via, 'email'); assert.equal(e.fetches.length, 0); });
