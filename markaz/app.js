@@ -165,8 +165,8 @@ async function out() { const r = await call({ action: 'withdraw', id: S.done.id,
 
 /* ---------- touch and type ---------- */
 document.addEventListener('click', e => {
-  const g = e.target.closest('[data-room]'); if (g) return Pages.enter(+g.dataset.room); const b = e.target.closest('button'); if (!b) return; const d = b.dataset, p = S.p, has = k => k in d;
-  if (has('from')) { Opening.shut(); return to(d.from); } if (has('silent')) return Opening.play(true); if (has('quiet')) return Opening.shut(); if (has('play')) return Opening.play(); if (has('pause')) return Opening.toggle(); if (has('story')) { Opening.show(); return Opening.play(); }
+  const g = e.target.closest('[data-room]'); if (g) { Pages.enter(+g.dataset.room); if ('step' in g.dataset) $('#room [data-step]').focus({ preventScroll: true }); return; } const b = e.target.closest('button'); if (!b) return; const d = b.dataset, p = S.p, has = k => k in d;
+  if (has('moment')) return Pages.live(+d.moment); if (has('from')) { Opening.shut(); return to(d.from); } if (has('silent')) return Opening.play(true); if (has('quiet')) return Opening.shut(); if (has('play')) return Opening.play(); if (has('pause')) return Opening.toggle(); if (has('story')) { Opening.show(); return Opening.play(); }
   if (has('open')) { const t = !SCR[d.open] || (d.open === 'code' && !S.code) ? 'confirm' : d.open; Opening.shut(); return S.open && S.on === t ? undefined : to(t); } if (has('retry')) { b.textContent = 'Loading'; return load(); }
   if (has('sound')) return void b.setAttribute('aria-checked', Feel.toggle()); if (has('part')) return Pages.turn(d.part, +d.k); if (has('tab')) { if (d.tab === 'floor') Feel.lay(7); return tabTo(d.tab); } if (has('wa')) return share(); if (has('live')) return tabTo('floor');
   if (has('copy')) { const say = t => { b.textContent = t; }; return navigator.clipboard ? void navigator.clipboard.writeText(MSG).then(() => say('Copied'), () => say('Copying is blocked here')) : say('Copying is blocked here'); }

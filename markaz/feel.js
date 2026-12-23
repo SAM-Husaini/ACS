@@ -34,6 +34,6 @@ const Feel = (() => {
 
   // one place decides which sound belongs to which button; the story's own voice is never talked over
   document.addEventListener('click', e => { const b = e.target.closest('button,summary,a.btn,[data-room]'); if (!b || b.disabled || !e.isTrusted || Opening.on && !b.closest('.then,.alt')) return; const d = b.dataset, has = k => k in d;
-    if (has('sound') || has('story') || has('play') || has('amt')) return; if (has('room')) return api.room(); if (has('n') || has('set') || has('help') || has('add')) return api.pick(); if (has('tab') || has('part') || has('back') || has('to') || has('open') || has('from') || has('close')) return api.page(); if (has('next')) return; api.tap(); }, true);
+    if (has('sound') || has('story') || has('play') || has('amt')) return; if (has('room') || has('moment')) return api.room(); if (has('n') || has('set') || has('help') || has('add')) return api.pick(); if (has('tab') || has('part') || has('back') || has('to') || has('open') || has('from') || has('close')) return api.page(); if (has('next')) return; api.tap(); }, true);
   return api;
 })();
