@@ -25,7 +25,7 @@ job('the whole journey, story to live results', 8781, 80, {}, async ({ s, page, 
   await p.check('#ok'); await next(p); await p.waitForSelector('#code'); await shot(p, '10');
   await p.fill('#code', s.code() === '000000' ? '111111' : '000000'); await p.waitForFunction(() => /not the code/.test(document.querySelector('#ce').textContent));
   await p.fill('#code', s.code()); await h2(p, 'You have pledged ₹5 lakh'); await shot(p, '11', 1800);
-  await p.click('[data-live]'); await p.waitForFunction(() => /pledged so far/.test(document.querySelector('#slive').textContent)); await shot(p, '12', 2200); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), size.width);
+  const [cal] = await Promise.all([p.waitForEvent('popup'), p.click('[data-cal]')]); assert.match(cal.url(), /calendar\.google\.com|accounts\.google|chrome-error|about:blank/); await cal.close(); await p.click('.tabs [data-tab="floor"]'); await p.waitForFunction(() => /pledged so far/.test(document.querySelector('#slive').textContent)); await shot(p, '12', 2200); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), size.width);
   const row = s.env.rowsOf('Pledges').at(-1); assert.deepEqual([row.amount, row.n, row.link, row.mobile, row.status], [500000, 12, 'academy', '919876500000', 'confirmed']);
 });
 job('leaving the page to read the email loses nothing', 8782, 0, {}, async ({ s, page, next, h2 }) => {
@@ -72,9 +72,13 @@ job('the pages: rooms light up, and every page in More opens, returns and fits',
   await p.goto(p.url().split('#')[0] + '#trust'); await p.reload(); assert.match(await p.textContent('.view h1'), /trust is guarded/);
 });
 job('the Council page', 8788, 120, {}, async ({ s, page, shot }) => {
-  const p = await page('council.html'); await p.fill('#k', 'wrong-key-wrong-key'); await p.click('#kf .b'); await p.waitForFunction(() => document.querySelector('#ke').textContent); await p.fill('#k', 'names-key-for-tests-000'); await p.click('#kf .b'); await p.waitForSelector('main'); await shot(p, '30');
-  const n = await p.locator('[data-mark=confirm]').count(); await p.locator('[data-mark=confirm]').first().click(); await p.waitForFunction(n => document.querySelectorAll('[data-mark=confirm]').length === n - 1, n);
-  if (dir) { await p.setViewportSize({ width: 1280, height: 900 }); await p.reload(); await p.waitForSelector('main'); await p.waitForTimeout(500); await p.screenshot({ path: dir + '/31.png', fullPage: true }); }
-  await p.click('[data-act=out]'); await p.fill('#k', 'council-key-for-tests-0'); await p.click('#kf .b'); await p.waitForSelector('main'); const t = await p.content(); assert.ok(/Sample Person/.test(t)); assert.ok(!/example\.com|tel:|wa\.me/.test(t)); assert.equal(await p.locator('[data-mark],[data-thank]').count(), 0);
+  const p = await page('council.html'), open = async k => { await p.fill('#k', k); await p.click('#kf .b'); await p.waitForSelector('main .part'); };
+  await p.fill('#k', 'wrong-key-wrong-key'); await p.click('#kf .b'); await p.waitForFunction(() => document.querySelector('#ke').textContent); await open('names-key-for-tests-000'); await shot(p, '30', 1500);
+  const says = () => p.textContent('#land-says'), before = await says(); await p.focus('#land'); for (let i = 0; i < 12; i++) await p.keyboard.press('ArrowRight'); assert.notEqual(await says(), before); await p.click('[data-rise="10"]'); assert.equal(await p.getAttribute('[data-rise="10"]', 'aria-pressed'), 'true');
+  await p.click('[data-part="2"]'); assert.equal(await p.locator('.tor').count(), 6); await p.check('#ijaza'); assert.equal(await p.locator('.tor').count(), 5); await shot(p, '31');
+  await p.click('[data-tab=calls]'); await p.click('[data-part="1"]'); const n = await p.locator('[data-mark=confirm]').count(); await p.locator('[data-mark=confirm]').first().click(); await p.waitForFunction(n => document.querySelectorAll('[data-mark=confirm]').length === n - 1, n); await shot(p, '32');
+  await p.click('[data-act=out]'); await open('council-key-for-tests-0'); let t = '';
+  for (const k of ['forecast', 'calls', 'due', 'people']) { await p.click(`[data-tab=${k}]`); for (let i = 0; i < await p.locator('[data-part]').count(); i++) { await p.click(`[data-part="${i}"]`); t += await p.content(); assert.equal(await p.locator('[data-mark],[data-thank]').count(), 0); } }
+  assert.ok(/Sample Person/.test(t)); assert.ok(!/example\.com|tel:|wa\.me/.test(t));
 });
 (async () => { const b = await chromium.launch(); await Promise.all(jobs.map(f => f(b))); await b.close(); })();
