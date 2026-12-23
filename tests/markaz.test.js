@@ -144,3 +144,9 @@ test('hand edits: a month turned into a date, and a column that has moved', () =
 });
 test('thirty days after a withdrawal nothing names the person', () => { const e = env(), a = pledge(e); e.post({ action: 'withdraw', id: a.id, sess: a.sess }); e.setNow(T0 + 31 * 86400000); e.api.hourly(); const t = JSON.stringify(e.rowsOf('Pledges')); for (const k of ['name', 'email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); });
 test('pledging again says what it replaced', () => { const e = env(), a = pledge(e); e.advance(60000); const b = pledge(e, { amount: 0, help: ['My time'], who: a.b.who }); assert.deepEqual([b.was, b.amount], [100000, 0]); });
+test('a pledge is complete within 18 months of February 2027', () => {
+  const e = env(), send = x => e.post(body(x));
+  assert.ok(send({ start: '2027-02', n: 18 }).ok); assert.ok(send({ start: '2028-07', n: 1 }).ok);
+  assert.equal(send({ start: '2027-03', n: 18 }).field, 'n'); assert.equal(send({ start: '2027-02', n: 24 }).field, 'n'); assert.equal(send({ start: '2028-08', n: 1 }).field, 'start');
+  assert.equal(send({ srcs: [{ who: 'A friend', amount: 50000, by: '2028-08', stage: 'They have agreed' }] }).field, 'srcs');
+});

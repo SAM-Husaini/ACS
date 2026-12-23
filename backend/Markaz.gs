@@ -35,7 +35,7 @@ const PASS = ['Indian','Foreign or OCI'], SRC_PASS = ['Indian passport','Foreign
 const WHO = ['Family in India','Family abroad','A friend','My employer or business','A trust or foundation'];
 const STAGE = ['I have not asked yet','I have spoken to them','They have agreed'];
 const HELP = ['A plot or land lead','Legal and title work','Architecture or engineering','Construction or materials','Accounts and tax','Introductions to large donors','My time'];
-const SPREAD = [1,6,12,24,36];
+const SPREAD = [1,3,6,12,18], FIRST_MONTH = '2027-02', SPAN = 18;   // a pledge starts in February 2027 or next month, whichever is later, and is complete within 18 months of that
 
 /* ---------- small helpers ---------- */
 function prop_(k){ return PropertiesService.getScriptProperties().getProperty(k) || ''; }
@@ -97,9 +97,9 @@ function pledge_(p){
   o.age = one(w.age, AGES, 'age'); o.gender = one(w.gender, GENDERS, 'gender'); o.job = one(w.job, JOBS, 'job'); o.passport = one(w.passport, PASS, 'passport');
   o.area = clean_(w.area, 60);
   const amt = (v, f) => { const n = Math.round(Number(v)); return n >= MIN_AMT && n <= MAX_AMT ? n : bad(f); };
-  const lo = month_(new Date()), mon = (v, f) => /^20\d\d-(0[1-9]|1[0-2])$/.test(v) && v >= lo && v <= (Number(lo.slice(0, 4)) + 4) + lo.slice(4) ? v : bad(f);
+  const k = v => Number(v.slice(0, 4)) * 12 + Number(v.slice(5, 7)) - 1, lo = k(month_(new Date())), last = Math.max(k(FIRST_MONTH), lo + 1) + SPAN - 1, mon = (v, f) => /^20\d\d-(0[1-9]|1[0-2])$/.test(v) && k(v) >= lo && k(v) <= last ? v : bad(f);
   o.amount = 0; o.start = ''; o.n = ''; o.sure = ''; o.kind = '';
-  if (Number(p.amount) > 0) { o.amount = amt(p.amount, 'amount'); o.start = mon(p.start, 'start'); o.n = one(Number(p.n), SPREAD, 'n'); o.sure = one(p.sure, SURE, 'sure'); o.kind = one(p.kind, KIND, 'kind'); }
+  if (Number(p.amount) > 0) { o.amount = amt(p.amount, 'amount'); o.start = mon(p.start, 'start'); o.n = one(Number(p.n), SPREAD, 'n'); if (k(o.start) + o.n - 1 > last) bad('n'); o.sure = one(p.sure, SURE, 'sure'); o.kind = one(p.kind, KIND, 'kind'); }
   o.help = (Array.isArray(p.help) ? p.help : []).filter((h, i, a) => HELP.indexOf(h) >= 0 && a.indexOf(h) === i).join(' | ');
   o.srcs = (Array.isArray(p.srcs) ? p.srcs : []).slice(0, MAX_SRC).map(s => ({ who: one(s.who, WHO, 'srcs'), amount: amt(s.amount, 'srcs'), by: mon(s.by, 'srcs'), stage: one(s.stage, STAGE, 'srcs'), passport: s.who === 'Family abroad' ? one(s.passport, SRC_PASS, 'srcs') : '' }));
   if (!o.amount && !o.srcs.length && !o.help) bad('empty');
