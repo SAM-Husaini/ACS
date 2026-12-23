@@ -1,0 +1,65 @@
+// The register in a real browser, against the backend on the Apps Script stand-in. Nothing leaves this computer.
+// Usage: node tests/markaz-e2e.js [part of a check's name]   (SHOTS=/some/dir also saves a picture of every screen; W=360 H=640 sets the phone)
+'use strict';
+const { chromium } = require('playwright'), assert = require('node:assert'), { start } = require('./markaz-server');
+const dir = process.env.SHOTS, size = { width: +process.env.W || 390, height: +process.env.H || 844 };
+const jobs = [];
+const job = (name, port, n, props, fn) => (!process.argv[2] || name.includes(process.argv[2])) && jobs.push(async b => {
+  const s = await start(port, n, props), errs = [], ctx = await b.newContext({ viewport: size }), url = `http://localhost:${port}/markaz/`;
+  ctx.setDefaultTimeout(9000); const page = async (hash = '', heard = true) => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); if (heard) await p.addInitScript(() => localStorage.setItem('markaz-heard', '1')); await p.goto(url + hash); return p; };
+  try { await fn({ s, page, shot: (p, k, ms = 700) => dir ? p.waitForTimeout(ms).then(() => p.screenshot({ path: `${dir}/${k}.png` })) : null, next: p => p.click('[data-next]:not([disabled])'), h2: (p, t) => p.waitForFunction(t => document.querySelector('#body h2') && document.querySelector('#body h2').textContent.includes(t), t) }); assert.deepEqual(errs, []); console.log('ok   ' + name); }
+  catch (e) { console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').concat(await ctx.pages().at(-1).evaluate(() => (document.querySelector('#body') || document.body).innerText.slice(0, 400))).slice(0, 12).join('\n     ')); process.exitCode = 1; }
+  await ctx.close(); s.server.close();
+});
+const about = async (p, m = '98765 00000') => { await p.fill('#w-name', 'Zainab Sample'); await p.fill('#w-mobile', m); await p.fill('#w-email', 'zainab@example.com'); for (const [k, v] of [['age', '30 to 44'], ['gender', 'Female'], ['job', 'Salaried'], ['passport', 'Indian']]) await p.selectOption('#w-' + k, v); };
+const quick = async (p, next, amt = '100000') => { await p.click(`[data-amt="${amt}"]`); await next(p); await p.click('[data-n="1"]'); await next(p); await p.click('[data-v="certain"]'); await next(p); await next(p); await next(p); await about(p); await next(p); await p.check('#ok'); await next(p); await p.waitForSelector('#code'); };
+
+job('the whole journey, story to live results', 8781, 80, {}, async ({ s, page, shot, next, h2 }) => {
+  const p = await page('?g=academy'); await shot(p, '00', 1200); await p.click('.hero [data-open="cover"]');
+  for (const k of ['cover', 'farsh', 'why', 'asked', 'plot', 'promises', 'khums']) { await shot(p, '01-' + k, k === 'farsh' ? 2600 : 900); await next(p); }
+  await shot(p, '02-empty'); await next(p); assert.match(await p.textContent('#ae'), /1,000 or more/);
+  await p.click('[data-amt="500000"]'); await shot(p, '03', 1500); await next(p); await next(p); assert.match(await p.textContent('#body'), /Please choose one payment/); await p.click('[data-n="12"]'); await shot(p, '04'); await next(p);
+  await next(p); assert.match(await p.textContent('#body'), /closest/); await p.click('[data-v="certain"]'); await shot(p, '05'); await next(p);
+  await shot(p, '06-none'); await p.selectOption('#s-who', 'Family abroad'); await p.fill('#s-amt', '200000'); await p.click('[data-add]'); await shot(p, '06'); await next(p);
+  await p.click('[data-help="My time"]'); await shot(p, '07'); await next(p); await next(p); assert.equal(await p.locator('[aria-invalid=true]').count(), 7); await about(p); await shot(p, '08'); await next(p); await shot(p, '09'); await p.evaluate(() => { document.querySelector('#scr').scrollTop = 9999; }); await shot(p, '09b', 200);
+  await p.check('#ok'); await next(p); await p.waitForSelector('#code'); await shot(p, '10');
+  await p.fill('#code', s.code() === '000000' ? '111111' : '000000'); await p.waitForFunction(() => /not the code/.test(document.querySelector('#ce').textContent));
+  await p.fill('#code', s.code()); await h2(p, 'You have pledged ₹5 lakh'); await shot(p, '11', 1800);
+  await p.click('[data-live]'); await h2(p, 'so far'); await shot(p, '12', 2200); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), size.width);
+  const row = s.env.rowsOf('Pledges').at(-1); assert.deepEqual([row.amount, row.n, row.link, row.mobile, row.status], [500000, 12, 'academy', '919876500000', 'confirmed']);
+});
+job('leaving the page to read the email loses nothing', 8782, 0, {}, async ({ s, page, next, h2 }) => {
+  const p = await page('#amount'); await quick(p, next); await p.reload(); await p.waitForSelector('#code'); await p.goto(p.url().split('#')[0]); await p.click('.hero .btn'); await p.waitForSelector('#code');
+  await p.fill('#code', s.code()); await h2(p, 'You have pledged ₹1 lakh'); assert.equal(s.env.mails.filter(m => /code$/.test(m.subject)).length, 1);
+});
+job('an amount changed after the code is never recorded under the old one', 8783, 0, {}, async ({ s, page, next, h2 }) => {
+  const p = await page('#amount'); await quick(p, next); await p.click('[data-back]'); await p.click('[data-to="amount"]'); await p.click('[data-amt="500000"]'); await next(p); await next(p);
+  await p.waitForFunction(() => /changed your answers/.test(document.querySelector('#body').textContent)); assert.equal(s.env.rowsOf('Pledges').length, 0);
+  s.env.advance(46000); await next(p); await p.waitForSelector('#code'); await p.fill('#code', s.code()); await h2(p, '₹5 lakh'); assert.equal(s.env.rowsOf('Pledges')[0].amount, 500000);
+});
+job('no connection: answers stay, and a second try works', 8784, 0, {}, async ({ s, page, next, h2 }) => {
+  const p = await page('#amount'); await quick(p, next); s.env.down = true; await p.fill('#code', s.code()); await p.waitForFunction(() => /could not reach/.test(document.querySelector('#ce').textContent));
+  s.env.down = false; await next(p); await h2(p, 'You have pledged'); assert.equal(s.env.rowsOf('Pledges').length, 1);
+});
+job('change, then withdraw', 8785, 0, {}, async ({ s, page, shot, next, h2 }) => {
+  const p = await page('#amount'); await quick(p, next, '50000'); await p.fill('#code', s.code()); await h2(p, 'You have pledged'); s.env.advance(60000);
+  await p.click('[data-edit]'); await p.click('[data-to="amount"]'); await p.click('[data-amt="200000"]'); await next(p); await p.check('#ok'); await next(p); await p.waitForSelector('#code'); await p.fill('#code', s.code()); await h2(p, '₹2 lakh'); assert.match(await p.textContent('#body'), /replaces your earlier pledge of ₹50,000/);
+  await p.click('[data-ask]'); await shot(p, '13'); await p.click('[data-out]'); await h2(p, 'withdrawn'); await shot(p, '14'); assert.equal(s.env.rowsOf('Pledges')[0].status, 'withdrawn'); await next(p); await p.waitForSelector('#app', { state: 'hidden' });
+});
+job('large, duplicate, closed and full are each explained', 8786, 0, {}, async ({ s, page, next, h2 }) => {
+  let p = await page('#amount'); await quick(p, next, '1000000'); await p.fill('#code', s.code()); await h2(p, 'pledged'); assert.match(await p.textContent('#body'), /Because of its size/);
+  await p.evaluate(() => localStorage.removeItem('markaz')); s.env.advance(60000); s.env.mailQuota.left = 0; p = await page('#amount'); await p.click('[data-amt="10000"]'); await next(p); await p.click('[data-n="1"]'); await next(p); await p.click('[data-v="hope"]'); await next(p); await next(p); await next(p); await about(p); await p.fill('#w-email', 'other@example.com'); await next(p); await p.check('#ok'); await next(p);
+  await p.waitForFunction(() => /email limit/.test(document.querySelector('#body').textContent)); s.env.mailQuota.left = 9; await next(p); await p.waitForSelector('#code'); await p.fill('#code', s.code()); await h2(p, 'pledged'); assert.match(await p.textContent('#body'), /already on another pledge/);
+  s.env.props.MODE = 'closed'; delete s.env.cache.summary; await p.evaluate(() => localStorage.removeItem('markaz')); p = await page(); await p.waitForFunction(() => /closed for now/i.test(document.querySelector('#slive').textContent) || /opens soon/i.test(document.querySelector('#slive').textContent));
+});
+job('the opening: without sound, skipped, and not shown twice', 8787, 0, {}, async ({ page, shot }) => {
+  const p = await page('', false); await p.waitForSelector('#open:not([hidden])'); await shot(p, '20'); await p.click('[data-silent]'); await p.waitForFunction(() => /Muharram/.test(document.querySelector('#cap').textContent)); await shot(p, '21', 5200);
+  await p.click('[data-pause]'); const t = await p.textContent('#cap'); await p.waitForTimeout(1500); assert.equal(await p.textContent('#cap'), t); await p.click('.tell [data-quiet]'); await p.waitForSelector('#open', { state: 'hidden' }); await p.reload(); await p.waitForTimeout(400); assert.ok(await p.isHidden('#open'));
+});
+job('the Council page', 8788, 120, {}, async ({ s, page, shot }) => {
+  const p = await page('council.html'); await p.fill('#k', 'wrong-key-wrong-key'); await p.click('#kf .b'); await p.waitForFunction(() => document.querySelector('#ke').textContent); await p.fill('#k', 'names-key-for-tests-000'); await p.click('#kf .b'); await p.waitForSelector('main'); await shot(p, '30');
+  const n = await p.locator('[data-mark=confirm]').count(); await p.locator('[data-mark=confirm]').first().click(); await p.waitForFunction(n => document.querySelectorAll('[data-mark=confirm]').length === n - 1, n);
+  if (dir) { await p.setViewportSize({ width: 1280, height: 900 }); await p.reload(); await p.waitForSelector('main'); await p.waitForTimeout(500); await p.screenshot({ path: dir + '/31.png', fullPage: true }); }
+  await p.click('[data-act=out]'); await p.fill('#k', 'council-key-for-tests-0'); await p.click('#kf .b'); await p.waitForSelector('main'); const t = await p.content(); assert.ok(/Sample Person/.test(t)); assert.ok(!/example\.com|tel:|wa\.me/.test(t)); assert.equal(await p.locator('[data-mark],[data-thank]').count(), 0);
+});
+(async () => { const b = await chromium.launch(); await Promise.all(jobs.map(f => f(b))); await b.close(); })();

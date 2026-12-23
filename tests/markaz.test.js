@@ -6,7 +6,7 @@ const { createEnv } = require('./gas-mock');
 const NAMES = 'n'.repeat(24), COUNCIL = 'c'.repeat(24), T0 = Date.parse('2027-01-10T06:00:00Z');
 
 function env(o = {}) {
-  const e = createEnv({ file: 'Markaz.gs', exports: '{ doGet, doPost, setup, hourly, mobile_, safe_, nextMorning_ }', now: o.now || T0, mailQuota: o.mailQuota, props: Object.assign({ MODE: 'live', NAMES_KEY: NAMES, COUNCIL_KEY: COUNCIL }, o.props) });
+  const e = createEnv({ file: 'Markaz.gs', exports: '{ doGet, doPost, setup, hourly, mobile_, safe_, box_ }', now: o.now || T0, mailQuota: o.mailQuota, props: Object.assign({ MODE: 'live', OFFICE_KEY: NAMES, COUNCIL_KEY: COUNCIL }, o.props) });
   e.code = () => e.mails.filter(m => /code$/.test(m.subject)).at(-1).subject.slice(0, 6);
   e.fresh = () => { delete e.cache.summary; return e.get({}); };
   return e;
@@ -54,13 +54,14 @@ test('a name cannot run as a formula', () => {
   const { data } = e.sheet('Pledges'); raw = data[1]; assert.ok(raw.includes('=HYPERLINK("x")'));  // the stand-in drops the text-forcing apostrophe, as Sheets does
   assert.match(require('fs').readFileSync(__dirname + '/../backend/Markaz.gs', 'utf8'), /"'" \+ v/); assert.equal(sh, null);
 });
+const u = (e, id) => council(e).pledges.find(p => p.id === id).u;
 test('the same mobile and email changes the pledge; a different email waits for the Council', () => {
   const e = env(), a = pledge(e, { srcs: [{ who: 'A friend', amount: 50000, by: '2027-06', stage: 'They have agreed' }] }); e.advance(60000);
   const c = pledge(e, { amount: 200000, who: { mobile: a.b.who.mobile, email: a.b.who.email } });
-  assert.deepEqual([c.id, c.changed, e.rowsOf('Pledges').length, council(e).pledges[0].srcs.length], [a.id, true, 1, 0]);
+  assert.deepEqual([c.id, c.was, e.rowsOf('Pledges').length, council(e).pledges[0].srcs.length], [a.id, 100000, 1, 0]);
   const d = pledge(e, { amount: 900000, who: { mobile: a.b.who.mobile } });
   assert.equal(d.check, true); assert.deepEqual(e.rowsOf('Pledges').map(r => [r.amount, r.status]), [[200000, 'confirmed'], [900000, 'check']]);
-  assert.ok(e.post({ action: 'mark', key: NAMES, id: d.id, what: 'confirm', amount: 900000 }).ok);
+  assert.ok(e.post({ action: 'mark', key: NAMES, id: d.id, what: 'confirm', u: u(e, d.id) }).ok);
   assert.deepEqual(e.rowsOf('Pledges').map(r => r.status), ['removed', 'confirmed']);
 });
 test('a family may share one email', () => { const e = env(), a = pledge(e); e.advance(60000); const b = pledge(e, { who: { email: a.b.who.email } }); assert.notEqual(a.id, b.id); });
@@ -82,30 +83,34 @@ test('hidden groups always hold five or more people between them', () => {
   const out = f([{ k: 'a', n: 2, a: 1 }, { k: 'b', n: 1, a: 1 }, { k: 'c', n: 9, a: 9 }, { k: 'd', n: 20, a: 9 }]);
   assert.deepEqual(Array.from(out, x => !!x.few), [true, true, true, false]);
 });
-test('a large pledge joins the total the morning after a person confirms it', () => {
-  const e = env(); for (let i = 0; i < 5; i++) pledge(e);
-  const b = pledge(e, { amount: 5000000 }); assert.equal(b.large, true); assert.equal(e.fresh().total, 500000);
-  assert.equal(council(e).pledges.at(-1).confirm, true);
-  assert.equal(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'confirm', amount: 1 }).error, 'changed');
-  assert.ok(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'confirm', amount: 5000000 }).ok); assert.equal(e.fresh().total, 500000);
-  e.setNow(Date.parse('2027-01-11T00:31:00Z')); assert.equal(e.fresh().total, 5500000);
+test('a large pledge joins the total only after a person confirms it, and only what that person saw', () => {
+  const e = env(); for (let i = 0; i < 5; i++) pledge(e); e.fresh();
+  const src = a => ({ amount: 5000000, srcs: [{ who: 'My employer or business', amount: a, by: '2027-09', stage: 'They have agreed' }] }), b = pledge(e, src(1000000)); assert.equal(b.large, true);
+  const seen = u(e, b.id); e.advance(60000); pledge(e, Object.assign(src(90000000), { who: b.b.who }));
+  assert.equal(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'confirm', u: seen }).error, 'changed');
+  for (let i = 0; i < 5; i++) pledge(e); assert.equal(e.fresh().total, 1000000);
+  assert.ok(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'confirm', u: u(e, b.id) }).ok);
+  for (let i = 0; i < 4; i++) pledge(e); assert.equal(e.fresh().total, 6400000);
 });
-test('next morning is 6 AM in India', () => {
-  assert.equal(env({ now: Date.parse('2027-01-10T18:00:00Z') }).api.nextMorning_(), '2027-01-11T00:30:00.000Z');
-  assert.equal(env({ now: Date.parse('2027-01-10T20:00:00Z') }).api.nextMorning_(), '2027-01-11T00:30:00.000Z');
+test('public amounts move in groups of five, so one new pledge gives nothing away', () => {
+  const e = env(); for (let i = 0; i < 5; i++) pledge(e); const a = e.fresh(); assert.equal(a.total, 500000);
+  for (let i = 0; i < 4; i++) { pledge(e, { amount: 37000 }); const s = e.fresh(); assert.equal(s.total, a.total); assert.deepEqual(s.ages, a.ages); assert.equal(s.people, 6 + i); }
+  pledge(e, { amount: 37000 }); assert.equal(e.fresh().total, a.total + 185000);
 });
-test('the two Council keys: names for one, none for the other', () => {
+test('the two Council keys: both see names, only the office sees contact details and can act', () => {
   const e = env(), a = pledge(e, { help: ['My time'] }); e.post(body());
   assert.equal(council(e, 'x').error, 'key'); assert.equal(council(e, '').error, 'key');
-  assert.equal(council(e).pledges[0].name, a.b.who.name); assert.equal(council(e).pending.length, 1);
-  const t = JSON.stringify(council(e, COUNCIL)); for (const k of ['name', 'email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k);
+  assert.equal(council(e).pledges[0].mobile, '91' + a.b.who.mobile); assert.equal(council(e).pending.length, 1);
+  const c = council(e, COUNCIL), t = JSON.stringify(c); assert.equal(c.pledges[0].name, a.b.who.name); for (const k of ['email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); assert.equal(c.pending.length, 0);
   assert.equal(e.post({ action: 'mark', key: COUNCIL, id: a.id, what: 'remove' }).error, 'key');
 });
-test('no key set means nobody gets in', () => { const e = env({ props: { NAMES_KEY: '', COUNCIL_KEY: '' } }); assert.equal(council(e, '').error, 'key'); });
-test('payments typed by the Treasurer reach both views, and stray ones are flagged', () => {
-  const e = env(), ids = []; for (let i = 0; i < 5; i++) ids.push(pledge(e).id); e.api.setup();
-  ids.forEach(id => e.sheet('Payments').appendRow([new Date(), ' ' + id.toLowerCase(), 10000, ''])); e.sheet('Payments').appendRow([new Date(), 'M9999', 5, '']);
-  assert.equal(e.fresh().paid, 50000); assert.equal(council(e).pledges[0].paid, 10000); assert.deepEqual(council(e).strayPayments, ['M9999']);
+test('no key set means nobody gets in', () => { const e = env({ props: { OFFICE_KEY: '', COUNCIL_KEY: '' } }); assert.equal(council(e, '').error, 'key'); });
+test('payments typed by the Treasurer reach both views; stray and unreadable rows are listed', () => {
+  const e = env(), ids = []; e.api.setup(); const pay = (...x) => e.sheet('Payments').appendRow([new Date(), ...x]);
+  for (let i = 0; i < 5; i++) ids.push(pledge(e).id);
+  ids.forEach((id, i) => pay(' ' + id.toLowerCase(), i === 1 ? '\u20b910,000/-' : 10000, '', '')); pay('M9999', 5, '', ''); pay('M0001', 'ten', '', ''); pay('', 700, '', ''); pay('M0001', 9, 'others', '');
+  assert.equal(e.fresh().paid, 50000); const c = council(e); assert.deepEqual([c.pledges[0].paid, c.pledges[0].via, c.cash], [10000, 9, 50014]); assert.deepEqual(c.strayPayments, ['M9999', 'row 8', 'row 9']);
+  pay(ids[0], 1000, '', ''); assert.equal(e.fresh().paid, 50000); e.setNow(Date.parse('2027-01-11T00:40:00Z')); e.api.hourly(); assert.equal(e.fresh().paid, 51000);
 });
 test('test pledges never count once the register is live', () => {
   const e = env({ props: { MODE: 'test' } }); for (let i = 0; i < 5; i++) pledge(e); assert.equal(e.fresh().people, 5);
@@ -122,4 +127,20 @@ test('codes come before receipts when the allowance runs low; receipts catch up 
 });
 test('unconfirmed attempts are deleted after two weeks', () => { const e = env(); e.post(body()); e.api.hourly(); assert.equal(e.rowsOf('Pending').length, 1); e.setNow(T0 + 15 * 86400000); e.api.hourly(); assert.equal(e.rowsOf('Pending').length, 0); });
 test('robots that fill the hidden box get nothing', () => { const e = env(); assert.ok(e.post(body({ website: 'x' })).ok); assert.equal(e.mails.length, 0); });
-test('five hundred pledges in a day fit a Workspace allowance', () => { const e = env({ mailQuota: 1500 }); for (let i = 0; i < 500; i++) pledge(e); const s = e.fresh(); assert.deepEqual([s.people, s.total, e.mailQuota.left], [500, 50000000, 500]); });
+test('five hundred pledges in a day fit a Workspace allowance', () => { const e = env({ mailQuota: 1500 }); for (let i = 0; i < 500; i++) { if (i === 250) e.advance(3700000); pledge(e); } const s = e.fresh(); assert.deepEqual([s.people, s.total, e.mailQuota.left], [500, 50000000, 500]); });
+test('a sheet that reaches its last row grows', () => { const e = env({ mailQuota: 1e6, props: { CODES_HOUR: '9999' } }); for (let i = 0; i < 1010; i++) assert.ok(e.post(body()).ok, String(i)); assert.equal(e.rowsOf('Pending').length, 1010); });
+test('nobody can use up the day of emails in an hour', () => { const e = env({ props: { CODES_HOUR: '3' } }); for (let i = 0; i < 3; i++) assert.ok(e.post(body()).ok); assert.equal(e.post(body()).error, 'limit'); assert.equal(e.mails.length, 3); });
+test('a lost answer is given again; changed answers never travel under an old code', () => {
+  const e = env(), b = body(), a = e.post(b), again = e.post(b); assert.deepEqual([again.ok, again.token, e.mails.length], [true, a.token, 1]);
+  assert.equal(e.post(Object.assign({}, b, { amount: 500000 })).error, 'wait');
+});
+test('a code lasts thirty minutes', () => { const e = env(), b = body(), s = e.post(b); e.advance(31 * 60000); assert.equal(e.post({ action: 'verify', token: s.token, code: e.code(), cid: b.cid }).error, 'expired'); });
+test('one mailbox cannot stand for a crowd', () => { const e = env(), q = []; for (let i = 0; i < 4; i++) q.push(pledge(e, { who: { email: `a.b+${i}@gmail.com` } }).check); assert.deepEqual(q, [false, false, false, true]); });
+test('a number is never reused after a row is deleted by hand', () => { const e = env(); pledge(e); pledge(e); e.sheet('Pledges').deleteRow(3); assert.equal(pledge(e).id, 'M0003'); });
+test('hand edits: a month turned into a date, and a column that has moved', () => {
+  const e = env(), a = pledge(e), sh = e.sheet('Pledges'), c = sh.data[0].indexOf('start'); sh.data[1][c] = new Date('2027-04-30T18:30:00Z'); assert.equal(council(e).pledges[0].start, '2027-05');
+  sh.data.forEach((r, i) => r.unshift(i ? 'my note' : 'Treasurer')); assert.ok(e.post({ action: 'mark', key: NAMES, id: a.id, what: 'thanked' }).ok);
+  const row = e.rowsOf('Pledges')[0]; assert.deepEqual([row.Treasurer, row.id, row.name], ['my note', a.id, a.b.who.name]);
+});
+test('thirty days after a withdrawal nothing names the person', () => { const e = env(), a = pledge(e); e.post({ action: 'withdraw', id: a.id, sess: a.sess }); e.setNow(T0 + 31 * 86400000); e.api.hourly(); const t = JSON.stringify(e.rowsOf('Pledges')); for (const k of ['name', 'email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); });
+test('pledging again says what it replaced', () => { const e = env(), a = pledge(e); e.advance(60000); const b = pledge(e, { amount: 0, help: ['My time'], who: a.b.who }); assert.deepEqual([b.was, b.amount], [100000, 0]); });

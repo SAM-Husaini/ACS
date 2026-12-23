@@ -6,22 +6,25 @@
  *
  * Script properties (Project settings > Script properties). setup() creates the two keys.
  *   MODE         test | live | closed   (default test: everything works, rows are marked test and never counted once live)
- *   NAMES_KEY    opens the Council page with names. President and Treasurer only.
- *   COUNCIL_KEY  opens the Council page without names or contact details.
+ *   OFFICE_KEY   the Council page with names, contact details and the buttons that change things. President and Treasurer.
+ *   COUNCIL_KEY  the Council page with names, to read only. The other members of the Governing Council.
  *   LARGE_FROM   rupees; a pledge this size joins the public total only after the President or Treasurer confirms it (default 1000000)
+ *   CODES_HOUR   the most codes sent in one hour (default 300), so that nobody can use up the day's emails
+ *   MAIL_RESERVE emails kept back for codes before receipts are sent (default 40; about 400 on a Workspace account)
+ *   SNAP, NEWS, LAST  kept by the script: the figures on public show, the pledges waiting to join them, the last number given
  *   APP_URL      the public address of the register, used in emails
  *
  * Sheets: Pledges, Sources, Payments (the Treasurer types payments here), Pending, Log.
  */
-const VERSION = 'markaz-1.0';
+const VERSION = 'markaz-1.1';
 const FUND = 4707702;          // audited Building Fund, 31 March 2026
 const TARGET = 100000000, PEOPLE_GOAL = 500, MIN_GROUP = 5;
 const MIN_AMT = 1000, MAX_AMT = 100000000, MAX_SRC = 10;
-const CODE_TTL = 1800, COOLDOWN = 45, MAX_TRIES = 5, PER_HOUR = 5, PENDING_DAYS = 14, MAIL_RESERVE = 40;
+const CODE_TTL = 1800, COOLDOWN = 45, MAX_TRIES = 5, PER_HOUR = 5, PENDING_DAYS = 14, FORGET_DAYS = 30, PER_EMAIL = 3;
 
-const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','link','pubAmt','pubNext','pubFrom','okAt','thankedAt','receiptAt','sessHash'];
+const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','link','pubAmt','okAt','thankedAt','receiptAt','sessHash'];
 const SH = ['pledgeId','who','amount','by','stage','passport'];
-const YH = ['date','pledgeId','amount','note'];
+const YH = ['date','pledgeId','amount','from','note'];   // from: leave empty for the person's own money, write "others" for money they brought
 const NH = ['token','at','test','name','mobile','email','amount','link','state'];
 const LH = ['at','pledgeId','event','detail'];
 
@@ -39,9 +42,14 @@ function prop_(k){ return PropertiesService.getScriptProperties().getProperty(k)
 function mode_(){ const m = prop_('MODE').toLowerCase(); return m === 'live' || m === 'closed' ? m : 'test'; }
 function large_(){ return Number(prop_('LARGE_FROM')) || 1000000; }
 function out_(o){ return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+const TEXT = ['start','by','mobile','pledgeId'];
 function sheet_(name, header){
   const ss = SpreadsheetApp.getActiveSpreadsheet(); let sh = ss.getSheetByName(name);
-  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(header); sh.setFrozenRows(1); }
+  if (!sh) {
+    sh = ss.insertSheet(name); if (sh.getMaxColumns() < header.length) sh.insertColumnsAfter(sh.getMaxColumns(), header.length - sh.getMaxColumns());
+    sh.appendRow(header); sh.setFrozenRows(1);
+    header.forEach((k, j) => { if (TEXT.indexOf(k) >= 0) sh.getRange(1, j + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });   // so that a hand edit like 2027-05 stays as typed
+  }
   return sh;
 }
 function hex_(b){ return b.map(x => ('0' + (x & 0xff).toString(16)).slice(-2)).join(''); }
@@ -53,15 +61,21 @@ function cell_(v){ return typeof v === 'string' && v !== '' ? "'" + v : v; }
 function read_(name, header){
   const sh = sheet_(name, header), last = sh.getLastRow(); if (last < 2) return { sh, rows: [] };
   const w = sh.getLastColumn(), v = sh.getRange(1, 1, last, w).getValues(), h = v[0];
-  return { sh, rows: v.slice(1).map((r, i) => { const o = { _row: i + 2 }; h.forEach((k, j) => { o[k] = r[j]; }); return o; }) };
+  return { sh, rows: v.slice(1).map((r, i) => { const o = { _row: i + 2 }; h.forEach((k, j) => { o[k] = r[j] instanceof Date && (k === 'start' || k === 'by') ? month_(r[j]) : r[j]; }); return o; }) };
 }
-function add_(name, header, rows){ if (!rows.length) return; const sh = sheet_(name, header); sh.getRange(sh.getLastRow() + 1, 1, rows.length, header.length).setValues(rows.map(o => header.map(k => cell_(o[k] == null ? '' : o[k])))); }
-function put_(name, header, o){ sheet_(name, header).getRange(o._row, 1, 1, header.length).setValues([header.map(k => cell_(o[k] == null ? '' : o[k]))]); }
+/** Follows the header row in the Sheet, so a column that someone has moved or added does not scramble the rows. */
+function line_(sh, o){ const w = sh.getLastColumn(); return sh.getRange(1, 1, 1, w).getValues()[0].map(k => cell_(o[k] == null ? '' : o[k])); }
+function add_(name, header, rows){
+  if (!rows.length) return; const sh = sheet_(name, header), last = sh.getLastRow(), more = last + rows.length - sh.getMaxRows();
+  if (more > 0) sh.insertRowsAfter(sh.getMaxRows(), more + 500);      // a new sheet stops at 1,000 rows and does not grow by itself
+  const v = rows.map(o => line_(sh, o)); sh.getRange(last + 1, 1, v.length, v[0].length).setValues(v);
+}
+function put_(name, header, o){ const sh = sheet_(name, header), v = line_(sh, o); sh.getRange(o._row, 1, 1, v.length).setValues([v]); }
 function log_(id, event, detail){ add_('Log', LH, [{ at: new Date().toISOString(), pledgeId: id, event: event, detail: detail || '' }]); }
 function locked_(fn){ const l = LockService.getScriptLock(); l.waitLock(25000); try { return fn(); } finally { SpreadsheetApp.flush(); l.releaseLock(); } }
 function yes_(v){ return v === true || String(v).toLowerCase() === 'true'; }
 function mine_(p){ return yes_(p.test) === (mode_() === 'test'); }  // test rows count only in test mode, real rows only outside it
-function nextMorning_(){ const d = Date.now() + 19800000, day = Math.floor((d - 21600000) / 86400000) + 1; return new Date(day * 86400000 + 21600000 - 19800000).toISOString(); } // next 6 AM IST
+function setProp_(k, v){ PropertiesService.getScriptProperties().setProperty(k, v); }
 function month_(d){ return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd').slice(0, 7); }
 function rupees_(n){ const s = String(Math.round(n)); return 'Rs ' + (s.length > 3 ? s.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ',') + ',' + s.slice(-3) : s); }
 
@@ -117,21 +131,20 @@ function send_(p){
   if (mode_() === 'closed') return { ok: false, error: 'closed' };
   if (p.website) return { ok: true, token: rand_(32), cooldown: COOLDOWN };   // a hidden box only robots fill in
   const o = pledge_(p), cid = clean_(p.cid, 40); if (!cid) return { ok: false, error: 'bad' };
-  const cache = CacheService.getScriptCache(), who = sha_(o.email).slice(0, 24);
-  if (cache.get('cd:' + who)) return { ok: false, error: 'wait', wait: COOLDOWN };
-  if (!bump_('e:' + who, PER_HOUR) || !bump_('c:' + sha_(cid).slice(0, 24), PER_HOUR * 2)) return { ok: false, error: 'limit' };
+  const cache = CacheService.getScriptCache(), who = sha_(o.email).slice(0, 24), same = sha_(cid + JSON.stringify(o)).slice(0, 24), cd = JSON.parse(cache.get('cd:' + who) || 'null');
+  if (cd) return cd.same === same ? { ok: true, token: cd.token, cooldown: COOLDOWN } : { ok: false, error: 'wait', wait: COOLDOWN };   // the first answer was lost on the way: give it again
   const token = rand_(32), code = ('000000' + parseInt(rand_(12), 16) % 1000000).slice(-6);
   const wait = { token: token, at: new Date().toISOString(), test: mode_() === 'test', name: o.name, mobile: o.mobile, email: o.email, amount: o.amount, link: o.link };
-  const full = MailApp.getRemainingDailyQuota() < 1;
-  let sent = false;
-  if (!full) try {
-    cache.put('t:' + token, JSON.stringify({ h: sha_(code + '|' + token), cid: cid, tries: 0, o: o }), CODE_TTL);
+  let why = MailApp.getRemainingDailyQuota() < 1 ? 'full' : '';
+  if (!why && (!bump_('e:' + who, PER_HOUR) || !bump_('all', Number(prop_('CODES_HOUR')) || 300))) return { ok: false, error: 'limit' };
+  if (!why) try {
+    cache.put('cd:' + who, JSON.stringify({ same: same, token: token }), COOLDOWN);
+    cache.put('t:' + token, JSON.stringify({ h: sha_(code + '|' + token), cid: cid, tries: 0, till: Date.now() + CODE_TTL * 1000, o: o }), 4 * CODE_TTL);   // a full cache drops what expires soonest, so codes are given the longest life and checked against till
     MailApp.sendEmail({ to: o.email, name: 'ACS Gurgaon, Markaz Register', subject: code + ' is your Markaz pledge code',
-      body: 'Assalamu Alaikum,\n\nYour code is ' + code + '. Type it on the page where you made your pledge. It works for 30 minutes.\n\nIf you did not ask for this, please ignore this email. Nothing is recorded without the code.\n\nAhlebait Cultural Society, Gurgaon' });
-    sent = true; cache.put('cd:' + who, '1', COOLDOWN);
-  } catch (x) { console.error(x); }
-  locked_(() => add_('Pending', NH, [Object.assign(wait, { state: sent ? 'code sent' : full ? 'daily email limit' : 'email failed' })]));
-  return sent ? { ok: true, token: token, cooldown: COOLDOWN } : { ok: false, error: full ? 'full' : 'mail' };
+      body: 'Assalamu Alaikum,\n\nYour code is ' + code + '. Type it on the page where you made your pledge. It works for 30 minutes.\n\nIf you did not ask for this, please ignore this email. No pledge is counted without the code, and what was typed is deleted after ' + PENDING_DAYS + ' days.\n\nAhlebait Cultural Society, Gurgaon' });
+  } catch (x) { console.error(x); why = 'mail'; cache.remove('cd:' + who); }
+  try { locked_(() => add_('Pending', NH, [Object.assign(wait, { state: { full: 'daily email limit', mail: 'email failed' }[why] || 'code sent' })])); } catch (x) { console.error(x); }   // the person already has the code: never fail for this
+  return why ? { ok: false, error: why } : { ok: true, token: token, cooldown: COOLDOWN };
 }
 
 function verify_(p){
@@ -140,76 +153,88 @@ function verify_(p){
   const res = locked_(() => {
     const raw = cache.get('t:' + token); if (!raw) return { ok: false, error: 'expired' };
     const st = JSON.parse(raw);
-    if (st.cid !== cid) return { ok: false, error: 'expired' };
+    if (st.cid !== cid || (!st.done && Date.now() > st.till)) return { ok: false, error: 'expired' };
     if (st.h !== sha_(code + '|' + token)) {
       st.tries++; if (st.tries >= MAX_TRIES) { cache.remove('t:' + token); return { ok: false, error: 'expired' }; }
-      cache.put('t:' + token, JSON.stringify(st), CODE_TTL); return { ok: false, error: 'code', left: MAX_TRIES - st.tries };
+      cache.put('t:' + token, JSON.stringify(st), 4 * CODE_TTL); return { ok: false, error: 'code', left: MAX_TRIES - st.tries };
     }
     if (st.done) return st.done;                       // the first answer was lost on a weak connection; say it again
     if (mode_() === 'closed') return { ok: false, error: 'closed' };
-    st.done = save_(st.o); cache.put('t:' + token, JSON.stringify(st), CODE_TTL);
+    st.done = save_(st.o); cache.put('t:' + token, JSON.stringify(st), 4 * CODE_TTL);
     const N = read_('Pending', NH), row = N.rows.filter(r => r.token === token)[0]; if (row) { row.state = 'confirmed'; put_('Pending', NH, row); }
     return st.done;
   });
-  if (res.ok) { cache.remove('summary'); try { receipts_(res.id); } catch (x) { console.error(x); } }
+  if (res.ok) { try { receipts_(res.id); } catch (x) { console.error(x); } }
   return res;
 }
 
 /** One mobile number holds one pledge. The same mobile with the same email replaces it; with a different email it waits for the Council. */
 function save_(o){
-  const now = new Date().toISOString(), test = mode_() === 'test', P = read_('Pledges', PH), sess = rand_(32), big = large_();
+  const now = new Date().toISOString(), test = mode_() === 'test', P = read_('Pledges', PH), box = box_(o.email), sess = rand_(32), big = large_();
   const same = P.rows.filter(r => String(r.mobile) === o.mobile && yes_(r.test) === test && r.status !== 'removed');
   const old = same.filter(r => r.email === o.email && r.status !== 'check')[0] || same.filter(r => r.email === o.email)[0];
-  const clash = same.some(r => r.email !== o.email && r.status === 'confirmed');
+  const clash = same.some(r => r.email !== o.email && r.status === 'confirmed') || P.rows.filter(r => r !== old && r.status === 'confirmed' && yes_(r.test) === test && box_(r.email) === box).length >= PER_EMAIL;
   const row = Object.assign({}, old || {}, o, { test: test, updatedAt: now, sessHash: sha_(sess), receiptAt: '' });
   row.status = clash && !(old && old.status === 'confirmed') ? 'check' : 'confirmed';
-  if (!old) { row.id = nextId_(P.rows); row.createdAt = now; }
+  if (!old) { row.id = nextId_(P.rows); setProp_('LAST', row.id.slice(1)); row.createdAt = now; }
   // what the public total shows: small pledges at once, large ones only after a person has confirmed them
   const shown = old && old.status === 'confirmed' ? pub_(old) : 0, needs = o.amount >= big && o.amount > shown;
-  row.pubAmt = needs ? shown : o.amount; row.pubNext = ''; row.pubFrom = '';
-  row.okAt = needs || o.srcs.some(s => s.amount >= big) ? '' : row.okAt || '';
+  row.pubAmt = needs ? shown : o.amount;
+  row.okAt = needs || o.kind === 'unsure' || o.srcs.some(s => s.amount >= big) ? '' : row.okAt || '';
   if (old) put_('Pledges', PH, row); else add_('Pledges', PH, [row]);
   if (old) sources_(row.id).forEach(s => { s.pledgeId = 'old ' + row.id; put_('Sources', SH, s); });
   add_('Sources', SH, o.srcs.map(s => Object.assign({ pledgeId: row.id }, s)));
   log_(row.id, old ? 'changed' : 'new', (old ? rupees_(old.amount || 0) + ' to ' : '') + rupees_(o.amount));
-  return { ok: true, id: row.id, sess: sess, changed: !!old, check: row.status === 'check', large: needs };
+  news_(row.id);
+  return { ok: true, id: row.id, sess: sess, amount: o.amount, was: old && old.status === 'confirmed' ? Number(old.amount) || 0 : null, check: row.status === 'check', large: needs };
 }
-function nextId_(rows){ return 'M' + ('000' + (rows.reduce((m, r) => Math.max(m, Number(String(r.id).slice(1)) || 0), 0) + 1)).slice(-4); }
+/** One mailbox can be written many ways: a+x@ and, on Gmail, a.b@ are the same person. */
+function box_(e){ const a = String(e).toLowerCase().split('@'), n = a[0].split('+')[0]; return (/^(gmail|googlemail)\.com$/.test(a[1]) ? n.replace(/\./g, '') : n) + '@' + a[1]; }
+/** A number is never given twice, even after its row has been deleted by hand. */
+function nextId_(rows){ const n = rows.reduce((m, r) => Math.max(m, Number(String(r.id).slice(1)) || 0), Number(prop_('LAST')) || 0) + 1; return 'M' + (n > 9999 ? n : ('000' + n).slice(-4)); }
 function sources_(id){ return read_('Sources', SH).rows.filter(s => s.pledgeId === id); }
-function pub_(r){ return r.pubFrom && Date.now() >= Date.parse(r.pubFrom) ? Number(r.pubNext) || 0 : Number(r.pubAmt) || 0; }
+function pub_(r){ return Number(r.pubAmt) || 0; }
 
 function withdraw_(p){
   const h = sha_(String(p.sess || ''));
   const res = locked_(() => {
     const r = read_('Pledges', PH).rows.filter(x => x.id === p.id && x.sessHash === h)[0]; if (!r) return { ok: false, error: 'unknown' };
-    if (r.status !== 'withdrawn') { r.status = 'withdrawn'; r.updatedAt = new Date().toISOString(); put_('Pledges', PH, r); log_(r.id, 'withdrawn', rupees_(r.amount || 0)); }
+    if (r.status !== 'withdrawn') { r.status = 'withdrawn'; r.updatedAt = new Date().toISOString(); put_('Pledges', PH, r); log_(r.id, 'withdrawn', rupees_(r.amount || 0)); news_(r.id); }
     return { ok: true };
   });
-  CacheService.getScriptCache().remove('summary'); return res;
+  return res;
 }
 
 /* ---------- the written record, by email ---------- */
 /** Codes come first: a receipt goes out only while enough of the day's email allowance is left. The hourly trigger sends the rest. */
 function receipts_(only){
-  const due = read_('Pledges', PH).rows.filter(r => r.status === 'confirmed' && !r.receiptAt && mine_(r) && (!only || r.id === only));
+  const due = read_('Pledges', PH).rows.filter(r => r.status === 'confirmed' && !r.receiptAt && mine_(r) && (!only || r.id === only)).slice(0, 30);
+  const stamp = (id, v) => locked_(() => { const x = read_('Pledges', PH).rows.filter(y => y.id === id)[0]; if (!x || (v && x.receiptAt)) return false; x.receiptAt = v; put_('Pledges', PH, x); return true; });
   for (const r of due) {
-    if (MailApp.getRemainingDailyQuota() <= MAIL_RESERVE) return;
-    const claimed = locked_(() => { const x = read_('Pledges', PH).rows.filter(y => y.id === r.id)[0]; if (!x || x.receiptAt) return false; x.receiptAt = new Date().toISOString(); put_('Pledges', PH, x); return true; });
-    if (!claimed) continue;
+    if (MailApp.getRemainingDailyQuota() <= (Number(prop_('MAIL_RESERVE')) || 40)) return;
+    if (!stamp(r.id, new Date().toISOString())) continue;
     const src = sources_(r.id), L = [];
     if (r.amount) L.push('My gift: ' + rupees_(r.amount) + (Number(r.n) > 1 ? ', over ' + r.n + ' months from ' : ', in one payment in ') + monthName_(r.start));
     if (r.kind === 'khums') L.push('Kind: Khums. We will not collect it until the ijaza is in writing.');
     if (r.kind === 'loan') L.push('Kind: interest-free loan, on terms to be agreed in writing.');
     if (src.length) L.push('Through others: ' + rupees_(src.reduce((a, s) => a + Number(s.amount), 0)) + ' from ' + src.length + (src.length > 1 ? ' sources' : ' source'));
     if (r.help) L.push('Skills and help: ' + String(r.help).split(' | ').join(', '));
-    MailApp.sendEmail({ to: r.email, name: 'ACS Gurgaon, Markaz Register', subject: 'Your Markaz pledge, ' + r.id,
-      body: 'Assalamu Alaikum,\n\nJazakAllah Khair. This is what you told us.\n\n' + L.join('\n') + '\n\nThis is a sincere intention. It is not a nazr, a vow or a legal contract. Nothing has been charged, and nobody should ask you for money by quoting this email.\n\nTo change it, open the register again and use the same mobile number and email' + (prop_('APP_URL') ? ':\n' + prop_('APP_URL') : '.') + '\n\nAhlebait Cultural Society, Gurgaon' });
+    try { MailApp.sendEmail({ to: r.email, name: 'ACS Gurgaon, Markaz Register', subject: 'Your Markaz pledge, ' + r.id,
+      body: 'Assalamu Alaikum,\n\nJazakAllah Khair. This is what you told us.\n\n' + L.join('\n') + '\n\nThis is a sincere intention. It is not a nazr, an ahd, an oath or a legal contract. Nothing has been charged. We will never ask you for a password, a code or card details. Before you pay anyone, check the account details on the register itself.\n\nTo change it, open the register again and use the same mobile number and email' + (prop_('APP_URL') ? ':\n' + prop_('APP_URL') : '.') + '\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); stamp(r.id, ''); }
   }
 }
 function monthName_(ym){ return ['January','February','March','April','May','June','July','August','September','October','November','December'][Number(String(ym).slice(5)) - 1] + ' ' + String(ym).slice(0, 4); }
-function hourly(){ receipts_(); purge_(); }
-/** Unconfirmed attempts are personal data we have no lasting use for. */
-function purge_(){ locked_(() => { const N = read_('Pending', NH), cut = Date.now() - PENDING_DAYS * 86400000; N.rows.filter(r => Date.parse(r.at) < cut).reverse().forEach(r => N.sh.deleteRow(r._row)); }); }
+function hourly(){
+  purge_();
+  if (Utilities.formatDate(new Date(), 'Asia/Kolkata', 'H') === '6') locked_(() => { const s = JSON.parse(prop_('SNAP') || 'null'); if (s && s.mode === mode_()) { s.paid = figures_().paid; setProp_('SNAP', JSON.stringify(s)); } });   // payments are typed by hand, so they need no pledge to bring them in
+  receipts_();
+}
+/** Personal data we no longer need. Unconfirmed attempts go after two weeks; a withdrawn or replaced pledge loses everything that names the person after thirty days, unless money was received against it. */
+function purge_(){ locked_(() => {
+  const N = read_('Pending', NH), cut = Date.now() - PENDING_DAYS * 86400000; N.rows.filter(r => Date.parse(r.at) < cut).reverse().forEach(r => N.sh.deleteRow(r._row));
+  const old = Date.now() - FORGET_DAYS * 86400000, paid = money_().by;
+  read_('Pledges', PH).rows.filter(r => (r.status === 'withdrawn' || r.status === 'removed') && r.name !== 'Deleted' && Date.parse(r.updatedAt) < old && !paid[r.id]).forEach(r => { ['mobile', 'email', 'age', 'gender', 'job', 'area', 'passport', 'sessHash'].forEach(k => { r[k] = ''; }); r.name = 'Deleted'; put_('Pledges', PH, r); log_(r.id, 'details deleted', ''); });
+}); }
 
 /* ---------- what everyone sees ---------- */
 /**
@@ -222,69 +247,86 @@ function safe_(groups){
   while (hidden > 0 && hidden < MIN_GROUP) { const next = g.filter(x => !x.hide && x.n > 0).sort((a, b) => a.n - b.n)[0]; if (!next) break; next.hide = true; hidden += next.n; }
   return g.map(x => x.hide ? { k: x.k, few: true } : { k: x.k, a: x.a });
 }
-function paidBy_(){ const o = {}; read_('Payments', YH).rows.forEach(y => { const id = String(y.pledgeId).trim().toUpperCase(); if (id) o[id] = (o[id] || 0) + (Number(y.amount) || 0); }); return o; }
-function summary_(){
-  const cache = CacheService.getScriptCache(), hit = cache.get('summary'); if (hit) return JSON.parse(hit);
+/** The Payments sheet, read forgivingly: "1,00,000" and "Rs 50000" are amounts too. Rows that cannot be understood are listed, never dropped in silence. */
+function money_(){
+  const by = {}, odd = []; let all = 0;
+  read_('Payments', YH).rows.forEach(y => {
+    const id = String(y.pledgeId).trim().toUpperCase(), raw = String(y.amount).trim(), n = typeof y.amount === 'number' ? y.amount : Number(raw.replace(/^(rs\.?|inr|\u20b9)/i, '').replace(/[,\s]|\/-$/g, '') || NaN);
+    if (!id && !raw) return; if (!id || !isFinite(n)) { odd.push('row ' + y._row); return; }
+    const o = by[id] = by[id] || { own: 0, via: 0 }; o[/other/i.test(y.from) ? 'via' : 'own'] += n; all += n;
+  });
+  return { by: by, odd: odd, all: all };
+}
+/**
+ * The public amounts move only when at least five pledges have been added or changed since they last moved. Otherwise anyone
+ * who reads "I have just pledged" in a WhatsApp group could look at the total before and after, and know how much.
+ */
+function news_(id){ const n = prop_('NEWS').split(',').filter(Boolean); if (n.indexOf(id) < 0) { n.push(id); setProp_('NEWS', n.join(',')); } }
+function figures_(rows){
   const big = large_(), sum = q => q.reduce((t, r) => t + r.pub, 0), five = (n, v) => n >= MIN_GROUP ? v : null;
-  const all = read_('Pledges', PH).rows.filter(r => r.status === 'confirmed' && mine_(r)); all.forEach(r => { r.pub = pub_(r); });
-  const own = all.filter(r => r.pub > 0), paid = paidBy_(), ok = {}; all.forEach(r => { ok[r.id] = r.okAt ? 2 : 1; });
-  const payers = own.filter(r => paid[r.id] > 0), src = read_('Sources', SH).rows.filter(s => ok[s.pledgeId] && (Number(s.amount) < big || ok[s.pledgeId] === 2));
+  const all = rows || counted_(), own = all.filter(r => r.pub > 0), paid = money_().by, ok = {}; all.forEach(r => { ok[r.id] = r.okAt ? 2 : 1; });
+  const payers = own.filter(r => paid[r.id] && paid[r.id].own > 0), src = read_('Sources', SH).rows.filter(s => ok[s.pledgeId] && (Number(s.amount) < big || ok[s.pledgeId] === 2));
   const wait = own.filter(r => r.kind === 'khums' || r.passport !== 'Indian'), loan = own.filter(r => r.kind === 'loan'), show = own.length >= MIN_GROUP;
   const cut = (keys, f) => show ? safe_(keys.map(k => { const q = own.filter(r => f(r) === k); return { k: k, n: q.length, a: sum(q) }; })) : [];
-  const s = { ok: true, mode: mode_(), fund: FUND, target: TARGET, goal: PEOPLE_GOAL, people: own.length, total: show ? sum(own) : null,
-    paid: five(payers.length, payers.reduce((t, r) => t + paid[r.id], 0)), via: five(new Set(src.map(x => x.pledgeId)).size, src.reduce((t, x) => t + Number(x.amount), 0)),
+  return { mode: mode_(), total: show ? sum(own) : null, paid: five(payers.length, payers.reduce((t, r) => t + paid[r.id].own, 0)), via: five(new Set(src.map(x => x.pledgeId)).size, src.reduce((t, x) => t + Number(x.amount), 0)),
     waiting: five(wait.length, sum(wait)), loans: five(loan.length, sum(loan)),
-    years: cut(['Before 2028','2028 or later'], r => String(r.start) < '2028' ? 'Before 2028' : '2028 or later'), ages: cut(AGES, r => r.age), at: new Date().toISOString() };
-  cache.put('summary', JSON.stringify(s), 30); return s;
+    years: cut(['Before 2028','2028 or later'], r => String(r.start) < '2028' ? 'Before 2028' : '2028 or later'), ages: cut(AGES, r => r.age) };
+}
+function counted_(){ const q = read_('Pledges', PH).rows.filter(r => r.status === 'confirmed' && mine_(r)); q.forEach(r => { r.pub = pub_(r); }); return q; }
+function summary_(){
+  const cache = CacheService.getScriptCache(), hit = cache.get('summary'); if (hit) return JSON.parse(hit);
+  const rows = counted_(); let snap = JSON.parse(prop_('SNAP') || 'null');
+  if (!snap || snap.mode !== mode_() || (snap.total == null && rows.filter(r => r.pub > 0).length >= MIN_GROUP) || prop_('NEWS').split(',').filter(Boolean).length >= MIN_GROUP) locked_(() => { snap = figures_(); setProp_('SNAP', JSON.stringify(snap)); setProp_('NEWS', ''); });
+  const s = Object.assign({ ok: true, fund: FUND, target: TARGET, goal: PEOPLE_GOAL, people: rows.length, at: new Date().toISOString() }, snap);
+  cache.put('summary', JSON.stringify(s), 60); return s;
 }
 
 /* ---------- what the Council sees ---------- */
-function role_(key){ key = String(key || ''); if (key.length < 16) return ''; if (key === prop_('NAMES_KEY')) return 'names'; return key === prop_('COUNCIL_KEY') ? 'council' : ''; }
+function role_(key){ key = String(key || ''); if (key.length < 16) return ''; if (key === prop_('OFFICE_KEY')) return 'office'; return key === prop_('COUNCIL_KEY') ? 'council' : ''; }
 function council_(p){
   const role = role_(p.key); if (!role) return { ok: false, error: 'key' };
-  const names = role === 'names', paid = paidBy_(), src = {}, big = large_();
+  const office = role === 'office', M = money_(), src = {}, big = large_(), none = { own: 0, via: 0 };
   read_('Sources', SH).rows.forEach(s => { (src[s.pledgeId] = src[s.pledgeId] || []).push({ who: s.who, a: Number(s.amount), by: s.by, stage: s.stage, passport: s.passport }); });
   const rows = read_('Pledges', PH).rows.filter(r => mine_(r) && (r.status === 'confirmed' || r.status === 'check')), ids = {};
   rows.forEach(r => { ids[r.id] = 1; });
   const pledges = rows.map(r => {
-    const s = src[r.id] || [], o = { id: r.id, check: r.status === 'check', a: Number(r.amount) || 0, paid: paid[r.id] || 0, start: r.start, n: Number(r.n) || 1, sure: r.sure, kind: r.kind, foreign: r.passport !== 'Indian', srcs: s, help: r.help ? String(r.help).split(' | ') : [], link: r.link,
-      confirm: r.status === 'confirmed' && !r.okAt && ((Number(r.amount) || 0) >= big || s.some(x => x.a >= big)), at: r.createdAt };
-    return names ? Object.assign(o, { name: r.name, mobile: String(r.mobile), email: r.email, age: r.age, gender: r.gender, job: r.job, area: r.area, thanked: !!r.thankedAt }) : o;
+    const s = src[r.id] || [], a = Number(r.amount) || 0, y = M.by[r.id] || none, o = { id: r.id, u: r.updatedAt, name: r.name, check: r.status === 'check', a: a, paid: y.own, via: y.via, start: r.start, n: Number(r.n) || 1, sure: r.sure, kind: r.kind, foreign: r.passport !== 'Indian', srcs: s, help: r.help ? String(r.help).split(' | ') : [], link: r.link,
+      confirm: r.status === 'confirmed' && !r.okAt && (a >= big || (a && r.kind === 'unsure') || s.some(x => x.a >= big)), thanked: !!r.thankedAt, at: r.createdAt };
+    return office ? Object.assign(o, { mobile: String(r.mobile), email: r.email, age: r.age, gender: r.gender, job: r.job, area: r.area }) : o;
   });
   const done = {}; rows.forEach(r => { done[String(r.mobile)] = 1; });
   const seen = {}, pend = read_('Pending', NH).rows.filter(r => mine_(r) && r.state !== 'confirmed' && !done[String(r.mobile)]).reverse().filter(r => seen[r.mobile] ? false : (seen[r.mobile] = true));
-  return { ok: true, names: names, mode: mode_(), now: month_(new Date()), at: new Date().toISOString(), fund: FUND, goal: PEOPLE_GOAL, mailLeft: MailApp.getRemainingDailyQuota(), pledges: pledges,
-    pendingCount: pend.length, pending: names ? pend.slice(0, 100).map(r => ({ at: r.at, name: r.name, mobile: String(r.mobile), a: Number(r.amount) || 0, state: r.state })) : [],
-    strayPayments: Object.keys(paid).filter(id => !ids[id]) };
+  return { ok: true, office: office, mode: mode_(), now: month_(new Date()), at: new Date().toISOString(), fund: FUND, goal: PEOPLE_GOAL, cash: M.all, mailLeft: MailApp.getRemainingDailyQuota(), pledges: pledges,
+    pendingCount: pend.length, pending: office ? pend.slice(0, 100).map(r => ({ at: r.at, name: r.name, mobile: String(r.mobile), a: Number(r.amount) || 0, state: r.state })) : [],
+    strayPayments: Object.keys(M.by).filter(id => !ids[id]).concat(M.odd) };
 }
 /** Three things the President or Treasurer can do from the Council page. Everything else is done in the Sheet. */
 function mark_(p){
-  if (role_(p.key) !== 'names') return { ok: false, error: 'key' };
-  const res = locked_(() => {
+  if (role_(p.key) !== 'office') return { ok: false, error: 'key' };
+  return locked_(() => {
     const all = read_('Pledges', PH).rows, r = all.filter(x => x.id === p.id)[0]; if (!r) return { ok: false, error: 'unknown' };
     const now = new Date().toISOString();
+    if (p.what !== 'thanked' && p.u !== r.updatedAt) return { ok: false, error: 'changed' };         // edited since the page was loaded
     if (p.what === 'thanked') r.thankedAt = now;
     else if (p.what === 'confirm') {
-      if (Number(p.amount) !== (Number(r.amount) || 0)) return { ok: false, error: 'changed' };   // edited since the page was loaded
-      r.okAt = now;
-      if (r.status === 'check') {                                                                   // this one replaces the pledge already held under the number
-        all.filter(x => x.id !== r.id && x.mobile === r.mobile && yes_(x.test) === yes_(r.test) && x.status === 'confirmed').forEach(x => { x.status = 'removed'; x.updatedAt = now; put_('Pledges', PH, x); log_(x.id, 'replaced', 'by ' + r.id); });
+      r.okAt = now; r.pubAmt = Number(r.amount) || 0;
+      if (r.status === 'check') {                                                                   // this one replaces any pledge already held under the number
+        all.filter(x => x.id !== r.id && String(x.mobile) === String(r.mobile) && yes_(x.test) === yes_(r.test) && x.status === 'confirmed').forEach(x => { x.status = 'removed'; x.updatedAt = now; put_('Pledges', PH, x); log_(x.id, 'replaced', 'by ' + r.id); });
         r.status = 'confirmed';
       }
-      if ((Number(r.amount) || 0) >= large_()) { r.pubAmt = pub_(r); r.pubNext = Number(r.amount); r.pubFrom = nextMorning_(); }
+      news_(r.id);
     }
-    else if (p.what === 'remove') { r.status = 'removed'; r.updatedAt = now; }
+    else if (p.what === 'remove') { r.status = 'removed'; r.updatedAt = now; news_(r.id); }
     else return { ok: false, error: 'unknown' };
     put_('Pledges', PH, r); log_(r.id, p.what, ''); return { ok: true };
   });
-  CacheService.getScriptCache().remove('summary'); return res;
 }
 
 /* ---------- run once, by hand ---------- */
 function setup(){
   [['Pledges', PH], ['Sources', SH], ['Payments', YH], ['Pending', NH], ['Log', LH]].forEach(x => sheet_(x[0], x[1]));
   const P = PropertiesService.getScriptProperties();
-  ['NAMES_KEY', 'COUNCIL_KEY'].forEach(k => { if (!prop_(k)) P.setProperty(k, rand_(24)); });
+  ['OFFICE_KEY', 'COUNCIL_KEY'].forEach(k => { if (!prop_(k)) P.setProperty(k, rand_(24)); });
   if (!prop_('MODE')) P.setProperty('MODE', 'test');
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'hourly').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('hourly').timeBased().everyHours(1).create();

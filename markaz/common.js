@@ -63,4 +63,4 @@ function Plot(cv) {
     }
   };
 }
-const yards = a => { const y = a / YARD; return y >= 1 ? trim(y, 1) + (y === 1 ? ' square yard' : ' square yards') : y >= .095 ? ['a tenth', 'a fifth', 'a quarter', 'a third', 'half', 'three quarters'][[.1, .2, .25, .33, .5, .75].reduce((b, v, i, l) => Math.abs(v - y) < Math.abs(l[b] - y) ? i : b, 0)] + ' of a square yard' : 'a corner of a square yard'; };
+const yards = a => { const y = a / YARD, part = { .1: 'a tenth', .2: 'a fifth', .25: 'a quarter', .5: 'half', .75: 'three quarters' }[y]; return y >= 1 ? trim(y, 2) + (y === 1 ? ' square yard' : ' square yards') : part ? part + ' of a square yard' : y < .1 ? 'a part of the floor' : trim(y, 2) + ' of a square yard'; };

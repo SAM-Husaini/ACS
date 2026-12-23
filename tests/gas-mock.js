@@ -6,8 +6,9 @@ const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
 
-function makeSheet(name) {
+function makeSheet(name, strict) {
   const data = []; // array of rows (arrays)
+  const grid = strict ? { rows: 1000, cols: 26 } : { rows: Infinity, cols: Infinity }; // a real new sheet has edges, and getRange beyond them throws
   const width = () => data.reduce((m, r) => Math.max(m, r.length), 0);
   const sheet = {
     name, data,
@@ -16,10 +17,11 @@ function makeSheet(name) {
     getLastColumn: () => width(),
     appendRow: (row) => { data.splice(sheet.getLastRow(), 0, row.slice()); return sheet; },
     insertRowBefore: (r) => { data.splice(r - 1, 0, []); return sheet; },
-    deleteRow: (r) => { data.splice(r - 1, 1); return sheet; },
+    deleteRow: (r) => { data.splice(r - 1, 1); grid.rows--; return sheet; },
     setFrozenRows: () => sheet, setColumnWidth: () => sheet,
     clear: () => { data.length = 0; return sheet; },
-    getRange: (r, c, nr = 1, nc = 1) => makeRange(data, r, c, nr, nc),
+    getMaxRows: () => grid.rows, getMaxColumns: () => grid.cols, insertRowsAfter: (r, n) => { grid.rows += n; return sheet; }, insertColumnsAfter: (c, n) => { grid.cols += n; return sheet; },
+    getRange: (r, c, nr = 1, nc = 1) => { if (r + nr - 1 > grid.rows || c + nc - 1 > grid.cols) throw new Error('The coordinates of the range are outside the dimensions of the sheet.'); return makeRange(data, r, c, nr, nc); },
     getDataRange: () => makeRange(data, 1, 1, Math.max(1, data.length), Math.max(1, width())),
   };
   return sheet;
@@ -32,7 +34,7 @@ function makeRange(data, r, c, nr, nc) {
     getValue: () => range.getValues()[0][0],
     setValues: (vals) => { ensure(r - 1 + vals.length); vals.forEach((row, i) => { const t = data[r - 1 + i]; row.forEach((v, j) => { while (t.length < c - 1 + j) t.push(''); t[c - 1 + j] = norm(v); }); }); return range; },
     setValue: (v) => range.setValues([[v]]),
-    setFontSize: () => range, setFontWeight: () => range,
+    setNumberFormat: () => range, setFontSize: () => range, setFontWeight: () => range,
   };
   return range;
 }
@@ -49,10 +51,11 @@ function createEnv(opts = {}) {
   let now = opts.now || null;
   const ss = {
     getSheetByName: (n) => sheets[n] || null,
-    insertSheet: (n) => { const sh = makeSheet(n); sh.setName = (to) => { delete sheets[sh.name]; sh.name = to; sheets[to] = sh; return sh; }; sh.getName = () => sh.name; return (sheets[n] = sh); },
+    insertSheet: (n) => { const sh = makeSheet(n, !!opts.file); sh.setName = (to) => { delete sheets[sh.name]; sh.name = to; sheets[to] = sh; return sh; }; sh.getName = () => sh.name; return (sheets[n] = sh); },
   };
   const RealDate = Date;
   class FakeDate extends RealDate {
+    static [Symbol.hasInstance](v) { return Object.prototype.toString.call(v) === '[object Date]'; }
     constructor(...a) { if (a.length === 0 && now != null) super(now); else super(...a); }
     static now() { return now != null ? now : RealDate.now(); }
   }

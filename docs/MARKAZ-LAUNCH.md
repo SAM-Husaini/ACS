@@ -1,0 +1,65 @@
+# Markaz Donation Register: launch guide
+
+The register is at `markaz/`; the Council page is `markaz/council.html`. Merging publishes the pages, and they say "opens soon" until `endpoint` is filled in `markaz/config.js`. Nothing is recorded before that. It is separate from the ACS Surveys: its own Google Sheet, its own script, no shared data.
+
+## 1. Before the link goes out
+
+| Needed | Why |
+|---|---|
+| The rule for refunds if no land is bought | The page says it will be published before any money is collected |
+| A contact name, role and number for questions | Shown on the page once filled in as `help` in `markaz/config.js` |
+| The Chartered Accountant's answers on 80G and on foreign passport or OCI donors (FCRA) | The page promises neither |
+| An aalim's reading of the Khums, nazr and farsh wording | The page makes religious statements |
+| A Google Workspace account for the script | A free Gmail account sends about 100 emails a day, a Workspace account about 1,500. Every pledge uses two |
+
+## 2. Set up the backend (about 20 minutes)
+
+1. Create a new Google Sheet, "ACS Markaz Register", in the account that will send the emails. **Share it with nobody outside the Governing Council.** It holds names and mobile numbers.
+2. Extensions > Apps Script. Paste `backend/Markaz.gs` over what is there. Save.
+3. Set the time zone to Kolkata in Project settings.
+4. Run `setup` once and allow the permissions. It makes the sheets, the hourly job and two keys.
+5. Deploy > New deployment > Web app. Execute as: me. Access: anyone. Copy the address ending in `/exec`.
+6. Put that address in `endpoint` in `markaz/config.js`, by pull request.
+
+Script properties (Project settings > Script properties):
+
+| Property | Value |
+|---|---|
+| `MODE` | `test` at first, `live` at launch, `closed` to pause |
+| `OFFICE_KEY` | Made by `setup`. President and Treasurer only: names, contact details and buttons |
+| `COUNCIL_KEY` | Made by `setup`. The other Governing Council members: names and amounts, to read only |
+| `APP_URL` | The public address of the register |
+| `MAIL_RESERVE` | `400` on a Workspace account, leave empty on a free one |
+| `CODES_HOUR` | `300`, the most codes in one hour |
+| `LARGE_FROM` | `1000000`. A pledge this size joins the public total after a personal call |
+
+Send keys one to one, never in a group. To cancel a key, change its value.
+
+## 3. Test, then open
+
+1. With `MODE` at `test`, make a pledge on your own phone. Check the code, the receipt, the change and the withdrawal.
+2. Open the Council page with each key.
+3. Set `MODE` to `live`. Test rows stay in the Sheet, marked, and are never counted.
+4. Share the link. To see which group a pledge came from, add a short word: `.../markaz/?g=academy`, `?g=ladies`, `?g=council`.
+
+## 4. Every week
+
+- **Waiting**: call each large or doubtful pledge, then confirm it.
+- **Payments sheet**: one row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for the person's own money, `others` for money they brought), `note`.
+- **Due**: write to people before their first date.
+- Do not sort or delete rows in the Pledges sheet while the register is live. Use the Council page.
+
+## What the public sees, and when
+
+The number of people is live. Amounts move in groups of five changes, so nobody can work out one person's pledge by watching the total. Groups under five are hidden. Names never leave the Council page.
+
+## Data
+
+A request for a code that is not finished is deleted after 14 days. A withdrawn pledge loses its name and contact details after 30 days, unless money was received. Pledges are used only for the Markaz.
+
+## Checks
+
+```
+node --test tests/markaz.test.js      # backend rules, on a stand-in for Google
+node tests/markaz-e2e.js              # the whole journey in a real browser
+```
