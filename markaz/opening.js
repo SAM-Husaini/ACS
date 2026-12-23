@@ -3,32 +3,42 @@
 const Opening = (() => {
   // seconds into story.mp3, Roman Urdu, English. Times are the starts of the spoken lines.
   const LINES = [
-    [0, 'Assalamu Alaikum.', 'Peace be upon you.'],
-    [1.25, 'Hum ne Gurgaon mein apne ghar bana liye.', 'We have built our homes in Gurgaon.'],
-    [3.75, 'Magar apne gham ke liye, aaj bhi kisi aur ka darwaza dhoondte hain.', 'Yet for our grief, we still look for someone else’s door.'],
-    [7.85, 'Hamare bachche jaante hain, school kahan hai, mall kahan hai.', 'Our children know where the school is, and the mall.'],
-    [11.6, 'Kal woh poochhein, hamara Markaz kahan hai? To hum kya kahenge?', 'If tomorrow they ask, where is our Markaz? What will we say?'],
-    [15.15, 'Hamein hazaar gaz zameen chahiye.', 'We need a thousand square yards of land.'],
-    [17.3, 'Zameen aur taameer mila kar, ek gaz, taqreeban ek lakh rupaye.', 'Land and building together, one square yard is about ₹1 lakh.'],
-    [21.6, 'Hum jaante hain, har ghar ki apni zimmedariyan hain.', 'We know every home has its own responsibilities.'],
-    [24.8, 'Isliye raqam bhi aap tay karein, aur waqt bhi.', 'So the amount is yours to decide, and the time too.'],
-    [27.85, 'Koi das gaz dega, koi ek kona.', 'Some will give ten square yards, some a corner of one.'],
-    [30.4, 'Namaz mein koi nahin poochhega, kaun sa kona kis ka hai.', 'In prayer, no one will ask whose corner is whose.'],
-    [33.9, 'Abhi koi raqam nahin deni. Sirf apna irada likhiye.', 'There is nothing to pay now. Only write what you intend.'],
-    [37.35, 'Aap ka naam, sirf ACS ki Governing Council dekhegi.', 'Only the ACS Governing Council will see your name.'],
-    [40.95, 'Magar poori community ka irada, sab live dekh sakenge, badhta hua.', 'But everyone will see the whole community’s commitment, live, as it grows.'],
-    [45.45, 'Taake jab koi bachcha poochhe, hamara Markaz kahan hai?', 'So that when a child asks, where is our Markaz?'],
-    [48.7, 'To hum uska haath pakdein, aur kahein: chalo, dikhate hain.', 'We take their hand and say: come, we’ll show you.']];
-  // what the picture does, at the word that calls for it
+    [0.00, 'Bismillah-ir-Rahman-ir-Raheem.', 'In the name of Allah, the Beneficent, the Merciful.'],
+    [2.44, 'Gurgaon ke bhaiyo aur behno, Assalamu Alaikum.', 'Brothers and sisters of Gurgaon, peace be upon you.'],
+    [5.97, 'ACS Survey mein hamari community ne apni baat saaf keh di.', 'In the ACS Survey, our community made itself clear.'],
+    [10.31, 'Apna Markaz, hamari sab se pehli tarjeeh hai.', 'Our own Markaz is our first priority.'],
+    [13.77, 'Baat ho chuki. Ab amal ka waqt hai.', 'We have talked. Now is the time to act.'],
+    [16.55, 'Zameen khareedne se pehle, hamein ek baat jaanni hai.', 'Before we buy land, we need to know one thing.'],
+    [20.56, 'Hum sab mil kar, kitni raqam jama kar sakte hain?', 'All of us together, how much can we raise?'],
+    [24.29, 'Hamein hazaar gaz zameen chahiye.', 'We need 1,000 square yards of land.'],
+    [26.93, 'Hamari community barh rahi hai,', 'Our community is growing,'],
+    [29.44, 'aur Markaz aisa ho jo kal bhi chhota na pade.', 'and the Markaz must not be too small tomorrow.'],
+    [32.90, 'Zameen par taqreeban paanch karor lagenge.', 'The land will cost about ₹5 crore.'],
+    [36.16, 'Phir taameer par, taqreeban paanch karor aur.', 'Then construction, about ₹5 crore more.'],
+    [39.62, 'Is liye aap se do sawaal hain.', 'So we have two questions for you.'],
+    [42.06, 'Aap khud kitna de sakte hain?', 'How much can you give yourself?'],
+    [44.43, 'Aur Gurgaon ke baahar se, apne azeezon aur doston se,', 'And outside Gurgaon, from family and friends,'],
+    [48.43, 'kitna jama karne ka zimma le sakte hain?', 'how much will you undertake to bring?'],
+    [51.55, 'Kitni raqam, aur kab tak, yeh aap tay karein.', 'How much, and by when, is yours to decide.'],
+    [55.01, 'Abhi kuch dena nahin hai, sirf apna pledge likhna hai.', 'Nothing to pay now. Only write your pledge.'],
+    [59.08, 'Ahl-e-Bait, alaihimus-salaam, ki mohabbat hamare dilon mein hai,', 'Love of the Ahl al-Bayt (AS) is in our hearts,'],
+    [63.84, 'hamare aansuon mein hai.', 'and in our tears.'],
+    [65.87, 'Aaiye, isi mohabbat ko apne Markaz ki shakl dein.', 'Come, let us give that love the shape of our Markaz.'],
+    [69.60, 'Ya Allah, jo log apni zarooraton se bacha kar yeh pledge kar rahe hain,', 'O Allah, those who set this aside from their own needs,'],
+    [74.83, 'un ki qurbani qabool farma.', 'accept their sacrifice.'],
+    [77.06, 'Un ke rizq mein barkat ata farma, un ke gharon ko salaamat rakh,', 'Bless their livelihood, keep their homes safe,'],
+    [81.82, 'aur hum sab ko apne Markaz mein, ek saath,', 'and grant us all, together, in our own Markaz,'],
+    [85.07, 'namaz aur azadari naseeb farma.', 'namaz and azadari.'],
+    [87.58, 'Ilahi Aameen.', 'Ilahi Aameen.']];
+  // what the picture does: the line it belongs to, seconds after that line begins, and the act
   const all = 1000 * YARD, ACTS = [
-    [0, () => scene('homes')], [3.75, () => scene('doors')], [7.85, () => scene('map')], [11.6, () => scene('map ask')],
-    [15.15, () => { scene(''); floor({}); count(1000, ' square yards'); }], [17.3, () => sum('')],
-    [19.1, () => floor({ mine: YARD, at: 499, close: true, room: 1.2 })], [20.4, () => sum('About ₹1 lakh')],
-    [21.6, () => { sum(''); scene('load'); }], [24.8, () => scene('choose')],
-    [27.85, () => { scene(''); floor({ mine: 10 * YARD, at: 495, close: true, room: 1.7 }); }], [29.2, () => floor({ mine: YARD / 4, at: 499, close: true, room: 1.4 })],
-    [30.4, () => scene('pray')], [33.9, () => scene('write')], [37.35, () => scene('seal')],
-    [40.95, () => { scene(''); floor({ theirs: 180 * YARD, over: 700, fresh: true }); sum('Live', true); }], [42.3, () => floor({ theirs: all, over: 2600 })],
-    [45.45, () => { sum(''); scene('map ask'); }], [48.7, () => scene('map found')], [50.75, () => home(true)]];
+    [0, 0, () => scene('bism')], [1, 0, () => scene('homes')], [2, 0, () => scene('nine')], [3, 0, () => scene('nine b')],
+    [4, 0, () => { scene(''); floor({}); }], [4, 1.3, () => floor({ mine: YARD, at: 499, close: true, room: 1.2 })],
+    [5, 0, () => scene('lot')], [6, 0, () => { scene(''); floor({ theirs: 160 * YARD, over: 1800, fresh: true }); sum('How much?'); }],
+    [7, 0, () => { floor({}); count(1000, ' square yards'); }], [8, 0, () => { sum(''); scene('grow'); }],
+    [10, 0, () => scene('crore')], [11, 0, () => scene('crore b')], [12, 0, () => scene('asks')], [14, 0, () => scene('asks b')], [14, 1.6, () => scene('reach')],
+    [16, 0, () => scene('choose')], [17, 0, () => scene('write')], [18, 0, () => scene('love')], [19, 0, () => scene('love a')], [20, 0, () => scene('love b')],
+    [21, 0, () => scene('dua')], [24, 0, () => scene('pray')], [26, 0, () => home(true)]].map(([i, d, f]) => [LINES[i][0] + d, f]);
   const box = $('#open'), PLAY = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 1.5v15l13-7.5z"/></svg>', PAUSE = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>';
   let au = null, plot = null, line = -1, act = -1, raf = 0;
   /** Stands in for the audio when someone wants the story without sound. */
