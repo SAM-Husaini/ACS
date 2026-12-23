@@ -6,8 +6,8 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 
 | Needed | Why |
 |---|---|
-| The rule for refunds if no land is bought | The page says it will be published before any money is collected |
-| A contact name, role and number for questions | Shown on the page once filled in as `help` in `markaz/config.js` |
+| The Council's agreement to the refund rule, checked by the Chartered Accountant | The page now states it: 24 months to sign for land, then each donor chooses a full refund or another use, paid within 60 days |
+| The WhatsApp number of the Secretary of ACS | The page and receipt name the office, not the person. Put the number in `help.phone` in `markaz/config.js` and in `SECRETARY_PHONE` below |
 | The Chartered Accountant's answers on 80G and on foreign passport or OCI donors (FCRA) | The page promises neither |
 | An aalim's reading of the Khums, and nazr wording | The page makes religious statements |
 | A Google Workspace account for the script | A free Gmail account sends about 100 emails a day, a Workspace account about 1,500. Every pledge uses two |
@@ -29,6 +29,7 @@ Script properties (Project settings > Script properties):
 | `OFFICE_KEY` | Made by `setup`. President and Treasurer only: names, contact details and buttons |
 | `COUNCIL_KEY` | Made by `setup`. The other Governing Council members: names and amounts, to read only |
 | `APP_URL` | The public address of the register |
+| `SECRETARY_PHONE` | The Secretary's WhatsApp number, for the receipt. Change it when the Secretary changes |
 | `MAIL_RESERVE` | `400` on a Workspace account, leave empty on a free one |
 | `CODES_HOUR` | `300`, the most codes in one hour |
 | `LARGE_FROM` | `1000000`. A pledge this size joins the public total after a personal call |
