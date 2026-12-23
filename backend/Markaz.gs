@@ -24,7 +24,7 @@ const TARGET = 100000000, PEOPLE_GOAL = 500, MIN_GROUP = 5;
 const MIN_AMT = 1000, MAX_AMT = 100000000, MAX_SRC = 10;
 const CODE_TTL = 1800, COOLDOWN = 45, MAX_TRIES = 5, PER_HOUR = 5, PENDING_DAYS = 14, FORGET_DAYS = 30, PER_EMAIL = 3, AISENSY = 'https://backend.aisensy.com/campaign/t1/api/v2';
 
-const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','link','pubAmt','okAt','thankedAt','receiptAt','sessHash','proved'];   // proved: 'mobile' or 'email', whichever the code went to
+const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','link','pubAmt','okAt','thankedAt','receiptAt','sessHash','proved','agreedAt','terms'];   // proved: 'mobile' or 'email', whichever the code went to
 const SH = ['pledgeId','who','amount','by','stage','passport','place'];
 const YH = ['date','pledgeId','amount','from','note'];   // from: leave empty for the person's own money, write "others" for money they brought
 const NH = ['token','at','test','name','mobile','email','amount','link','state'];
@@ -32,13 +32,14 @@ const LH = ['at','pledgeId','event','detail'];
 
 const SURE = ['certain','likely','hope'], KIND = ['gift','khums','loan','unsure'];
 const AGES = ['18 to 29','30 to 44','45 to 59','60 and over'], GENDERS = ['Male','Female'];
+const TERMS = '2026-12-23';   // the date of the declarations and the data notice on the page; change it whenever their words change
 const JOBS = ['Salaried','Business owner','Self-employed professional','Homemaker','Student','Retired','Other'];
 const PASS = ['Indian','Foreign or OCI'], SRC_PASS = ['Indian passport','Foreign passport or OCI','I am not sure'];
 const WHO = ['Family','A friend','My employer or business','A trust or foundation','An anjuman or community'], PEOPLE = WHO.slice(0, 2);
 const PLACE = ['Gurgaon','Delhi and NCR','Elsewhere in India','The Gulf','UK or Europe','USA or Canada','Another country'], ABROAD = PLACE.slice(3);
 const STAGE = ['I have not asked yet','I have spoken to them','They have agreed'];
 const HELP = ['A plot or land lead','Legal and title work','Architecture or engineering','Construction or materials','Accounts and tax','Introductions to large donors','My time'];
-const SPREAD = [1,3,6,12,18], LAST_MONTH = '2028-07';   // 18 months from February 2027: the last month in which any pledge may be paid
+const MONTHS = 18, LAST_MONTH = '2028-07';   // 18 months from February 2027: the last month in which any pledge may be paid
 
 /* ---------- small helpers ---------- */
 function prop_(k){ return PropertiesService.getScriptProperties().getProperty(k) || ''; }
@@ -102,11 +103,11 @@ function pledge_(p){
   const amt = (v, f) => { const n = Math.round(Number(v)); return n >= MIN_AMT && n <= MAX_AMT ? n : bad(f); };
   const k = v => Number(v.slice(0, 4)) * 12 + Number(v.slice(5, 7)) - 1, lo = k(month_(new Date())), last = k(LAST_MONTH), mon = (v, f) => /^20\d\d-(0[1-9]|1[0-2])$/.test(v) && k(v) >= lo && k(v) <= last ? v : bad(f);
   o.amount = 0; o.start = ''; o.n = ''; o.sure = ''; o.kind = '';
-  if (Number(p.amount) > 0) { o.amount = amt(p.amount, 'amount'); o.start = mon(p.start, 'start'); o.n = one(Number(p.n), SPREAD, 'n'); if (k(o.start) + o.n - 1 > last) bad('n'); o.sure = one(p.sure, SURE, 'sure'); o.kind = one(p.kind, KIND, 'kind'); }
+  if (Number(p.amount) > 0) { o.amount = amt(p.amount, 'amount'); o.start = mon(p.start, 'start'); o.n = Number(p.n); if (!(o.n % 1 === 0 && o.n >= 1 && o.n <= MONTHS)) bad('n'); if (k(o.start) + o.n - 1 > last) bad('n'); o.sure = one(p.sure, SURE, 'sure'); o.kind = one(p.kind, KIND, 'kind'); }
   o.help = (Array.isArray(p.help) ? p.help : []).filter((h, i, a) => HELP.indexOf(h) >= 0 && a.indexOf(h) === i).join(' | ');
   o.srcs = (Array.isArray(p.srcs) ? p.srcs : []).slice(0, MAX_SRC).map(s => ({ who: one(s.who, WHO, 'srcs'), place: one(s.place, PLACE, 'srcs'), amount: amt(s.amount, 'srcs'), by: mon(s.by, 'srcs'), stage: one(s.stage, STAGE, 'srcs'), passport: ABROAD.indexOf(s.place) < 0 ? '' : PEOPLE.indexOf(s.who) >= 0 ? one(s.passport, SRC_PASS, 'srcs') : 'Registered abroad' }));
   if (!o.amount && !o.srcs.length && !o.help) bad('empty');
-  if (p.ok !== true) bad('ok');
+  if (p.ok !== true) bad('ok'); if (p.agree !== true) bad('agree');   // the declarations, and separately the consent to use personal details
   o.link = String(p.link || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
   return o;
 }
@@ -193,7 +194,7 @@ function save_(o, via){
   const same = P.rows.filter(r => String(r.mobile) === o.mobile && yes_(r.test) === test && r.status !== 'removed');
   const sure = via === 'mobile', old = (sure && same.filter(r => r.status === 'confirmed')[0]) || same.filter(r => r.email === o.email && r.status !== 'check')[0] || same.filter(r => r.email === o.email)[0];
   const clash = (!sure && same.some(r => r.email !== o.email && r.status === 'confirmed')) || P.rows.filter(r => r !== old && r.status === 'confirmed' && yes_(r.test) === test && box_(r.email) === box).length >= PER_EMAIL;
-  const row = Object.assign({}, old || {}, o, { test: test, updatedAt: now, sessHash: sha_(sess), receiptAt: '', proved: sure ? 'mobile' : 'email' });
+  const row = Object.assign({}, old || {}, o, { test: test, updatedAt: now, sessHash: sha_(sess), receiptAt: '', proved: sure ? 'mobile' : 'email', agreedAt: now, terms: TERMS });
   row.status = clash && !(old && old.status === 'confirmed') ? 'check' : 'confirmed';
   if (sure && row.status === 'confirmed') same.filter(r => r !== old && r.status === 'check').forEach(r => { r.status = 'removed'; r.updatedAt = now; put_('Pledges', PH, r); });   // earlier tries that were waiting for a call
   if (!old) { row.id = nextId_(P.rows); setProp_('LAST', row.id.slice(1)); row.createdAt = now; }
@@ -234,13 +235,13 @@ function receipts_(only){
     if (MailApp.getRemainingDailyQuota() <= (Number(prop_('MAIL_RESERVE')) || 40)) return;
     if (!stamp(r.id, new Date().toISOString())) continue;
     const src = sources_(r.id), L = [];
-    if (r.amount) L.push('My gift: ' + rupees_(r.amount) + (Number(r.n) > 1 ? ', over ' + r.n + ' months from ' : ', in one payment in ') + monthName_(r.start));
+    if (r.amount) L.push('Pledge 1, I contribute: ' + rupees_(r.amount) + (Number(r.n) > 1 ? ', over ' + r.n + ' months from ' : ', in one payment in ') + monthName_(r.start));
     if (r.kind === 'khums') L.push('Kind: Khums. We will not collect it until the ijaza is in writing.');
     if (r.kind === 'loan') L.push('Kind: interest-free loan, on terms to be agreed in writing.');
-    if (src.length) L.push('Through others: ' + rupees_(src.reduce((a, s) => a + Number(s.amount), 0)) + ' from ' + src.length + (src.length > 1 ? ' sources' : ' source'));
+    if (src.length) L.push('Pledge 2, I can bring in: ' + rupees_(src.reduce((a, s) => a + Number(s.amount), 0)) + ' from ' + src.length + (src.length > 1 ? ' sources' : ' source'));
     if (r.help) L.push('Skills and help: ' + String(r.help).split(' | ').join(', '));
     try { MailApp.sendEmail({ to: r.email, name: 'ACS Gurgaon, Markaz Register', subject: 'Your Markaz pledge, ' + r.id,
-      body: 'Assalamu Alaikum,\n\nJazakAllah Khair. This is what you told us.\n\n' + L.join('\n') + '\n\nThis is a sincere niyyat. It is not a nazr, an ahd, an oath or a legal contract. Nothing has been charged.\n\nYour name and pledge will be visible only to the ACS Governing Council. Everyone else sees only the number of people and the total, live.\n\nWe will never ask you for a password, a code or card details. Before you pay anyone, check the account details on the register itself.\n\nQuestions? Ask the Secretary of ACS' + (prop_('SECRETARY_PHONE') ? ', on WhatsApp at ' + prop_('SECRETARY_PHONE') : '') + '.\n\nTo change it, open the register again and use the same mobile number and email' + (prop_('APP_URL') ? ':\n' + prop_('APP_URL') : '.') + '\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); stamp(r.id, ''); }
+      body: 'Assalamu Alaikum,\n\nJazakAllah Khair. This is what you told us.\n\n' + L.join('\n') + '\n\nThis is a sincere niyyat. It is not a nazr, an ahd, an oath or a legal contract. Nothing has been charged.\n\nYou declared that you are 18 or over, that your details are true, and that money you give will be lawfully yours. You agreed that ACS may use your details for this register and to reach you about it. You may withdraw that consent at any time: withdraw the pledge, or write to the Secretary.\n\nYour name and pledge will be visible only to the ACS Governing Council. Everyone else sees only the number of people and the total, live.\n\nWe will never ask you for a password, a code or card details. Before you pay anyone, check the account details on the register itself.\n\nQuestions? Ask the Secretary of ACS' + (prop_('SECRETARY_PHONE') ? ', on WhatsApp at ' + prop_('SECRETARY_PHONE') : '') + '.\n\nTo change it, open the register again and use the same mobile number and email' + (prop_('APP_URL') ? ':\n' + prop_('APP_URL') : '.') + '\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); stamp(r.id, ''); }
   }
 }
 function monthName_(ym){ return ['January','February','March','April','May','June','July','August','September','October','November','December'][Number(String(ym).slice(5)) - 1] + ' ' + String(ym).slice(0, 4); }

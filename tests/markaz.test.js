@@ -12,7 +12,7 @@ function env(o = {}) {
   return e;
 }
 let n = 0;
-const body = (x = {}) => { n++; const { who, ...rest } = x; return Object.assign({ action: 'send', cid: 'dev' + n, amount: 100000, start: '2027-03', n: 1, sure: 'certain', kind: 'gift', help: [], srcs: [], ok: true, link: 'grp-a',
+const body = (x = {}) => { n++; const { who, ...rest } = x; return Object.assign({ action: 'send', cid: 'dev' + n, amount: 100000, start: '2027-03', n: 1, sure: 'certain', kind: 'gift', help: [], srcs: [], ok: true, agree: true, link: 'grp-a',
   who: Object.assign({ name: 'Test Person ' + n, mobile: String(9000000000 + n), email: `p${n}@example.com`, age: '30 to 44', gender: 'Female', job: 'Salaried', passport: 'Indian', area: 'Sector 50' }, who) }, rest); };
 function pledge(e, x) { const b = body(x), s = e.post(b); assert.ok(s.ok, JSON.stringify(s)); const r = e.post({ action: 'verify', token: s.token, code: e.code(), cid: b.cid }); assert.ok(r.ok, JSON.stringify(r)); return Object.assign(r, { b }); }
 const council = (e, key = NAMES) => e.post({ action: 'council', key });
@@ -40,7 +40,7 @@ test('bad input is refused and names the field', () => {
   const e = env(), f = x => e.post(body(x)).field;
   assert.equal(f({ who: { name: '' } }), 'name'); assert.equal(f({ who: { mobile: '12345' } }), 'mobile'); assert.equal(f({ who: { email: 'a@b' } }), 'email');
   for (const k of ['age', 'gender', 'job', 'passport']) assert.equal(f({ who: { [k]: '' } }), k);
-  assert.equal(f({ amount: 500 }), 'amount'); assert.equal(f({ amount: 2e9 }), 'amount'); assert.equal(f({ start: '2020-01' }), 'start'); assert.equal(f({ sure: '' }), 'sure'); assert.equal(f({ ok: false }), 'ok');
+  assert.equal(f({ amount: 500 }), 'amount'); assert.equal(f({ amount: 2e9 }), 'amount'); assert.equal(f({ start: '2020-01' }), 'start'); assert.equal(f({ sure: '' }), 'sure'); assert.equal(f({ ok: false }), 'ok'); assert.equal(f({ agree: false }), 'agree');
   assert.equal(f({ amount: 0 }), 'empty'); assert.equal(e.mails.length, 0);
 });
 test('mobile numbers are normalised', () => {
