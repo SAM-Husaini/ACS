@@ -50,11 +50,18 @@ job('large, duplicate, closed and full are each explained', 8786, 0, {}, async (
   let p = await page('#amount'); await quick(p, next, '1000000'); await p.fill('#code', s.code()); await h2(p, 'pledged'); assert.match(await p.textContent('#body'), /Because of its size/);
   await p.evaluate(() => localStorage.removeItem('markaz')); s.env.advance(60000); s.env.mailQuota.left = 0; p = await page('#amount'); await p.click('[data-amt="10000"]'); await next(p); await p.click('[data-n="1"]'); await next(p); await p.click('[data-v="hope"]'); await next(p); await next(p); await next(p); await about(p); await p.fill('#w-email', 'other@example.com'); await next(p); await p.check('#ok'); await next(p);
   await p.waitForFunction(() => /email limit/.test(document.querySelector('#body').textContent)); s.env.mailQuota.left = 9; await next(p); await p.waitForSelector('#code'); await p.fill('#code', s.code()); await h2(p, 'pledged'); assert.match(await p.textContent('#body'), /already on another pledge/);
-  s.env.props.MODE = 'closed'; delete s.env.cache.summary; await p.evaluate(() => localStorage.removeItem('markaz')); p = await page(); await p.waitForFunction(() => /closed for now/i.test(document.querySelector('#slive').textContent) || /opens soon/i.test(document.querySelector('#slive').textContent));
+  s.env.props.MODE = 'closed'; delete s.env.cache.summary; await p.evaluate(() => localStorage.removeItem('markaz')); p = await page('#floor'); await p.waitForFunction(() => /closed for now/i.test(document.querySelector('#slive').textContent) || /opens soon/i.test(document.querySelector('#slive').textContent));
 });
 job('the opening: without sound, skipped, and not shown twice', 8787, 0, {}, async ({ page, shot }) => {
   const p = await page('', false); await p.waitForSelector('#open:not([hidden])'); await shot(p, '20'); await p.click('[data-silent]'); await p.waitForFunction(() => /ghar bana liye/.test(document.querySelector('#cap').textContent)); await shot(p, '21', 5200);
   await p.click('[data-pause]'); const t = await p.textContent('#cap'); await p.waitForTimeout(1500); assert.equal(await p.textContent('#cap'), t); await p.click('.tell [data-quiet]'); await p.waitForSelector('#open', { state: 'hidden' }); await p.reload(); await p.waitForTimeout(400); assert.ok(await p.isHidden('#open'));
+});
+job('the tabs: each is one phone screen, and Back returns', 8789, 80, {}, async ({ page, shot }) => {
+  const p = await page(), at = () => p.getAttribute('.tabs [aria-current]', 'data-tab');
+  for (const [k, w] of [['floor', /squares are pledged/], ['plan', /open door/], ['help', /Questions/]]) { await p.click(`.tabs [data-tab="${k}"]`); await p.waitForFunction(r => new RegExp(r).test(document.querySelector('.view').textContent), w.source); assert.equal(await at(), k); await shot(p, '30-' + k); }
+  await p.goBack(); assert.equal(await at(), 'plan'); await p.goBack(); await p.goBack(); assert.equal(await at(), 'home'); assert.ok(await p.isVisible('.hero .btn'));
+  await p.click('.tabs .add'); await p.waitForSelector('#amt'); await p.goBack(); await p.waitForSelector('#app', { state: 'hidden' }); assert.equal(await at(), 'home');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
 });
 job('the Council page', 8788, 120, {}, async ({ s, page, shot }) => {
   const p = await page('council.html'); await p.fill('#k', 'wrong-key-wrong-key'); await p.click('#kf .b'); await p.waitForFunction(() => document.querySelector('#ke').textContent); await p.fill('#k', 'names-key-for-tests-000'); await p.click('#kf .b'); await p.waitForSelector('main'); await shot(p, '30');
