@@ -23,7 +23,7 @@ const MIN_AMT = 1000, MAX_AMT = 100000000, MAX_SRC = 10;
 const CODE_TTL = 1800, COOLDOWN = 45, MAX_TRIES = 5, PER_HOUR = 5, PENDING_DAYS = 14, FORGET_DAYS = 30, PER_EMAIL = 3;
 
 const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','link','pubAmt','okAt','thankedAt','receiptAt','sessHash'];
-const SH = ['pledgeId','who','amount','by','stage','passport'];
+const SH = ['pledgeId','who','amount','by','stage','passport','place'];
 const YH = ['date','pledgeId','amount','from','note'];   // from: leave empty for the person's own money, write "others" for money they brought
 const NH = ['token','at','test','name','mobile','email','amount','link','state'];
 const LH = ['at','pledgeId','event','detail'];
@@ -32,7 +32,8 @@ const SURE = ['certain','likely','hope'], KIND = ['gift','khums','loan','unsure'
 const AGES = ['18 to 29','30 to 44','45 to 59','60 and over'], GENDERS = ['Male','Female'];
 const JOBS = ['Salaried','Business owner','Self-employed professional','Homemaker','Student','Retired','Other'];
 const PASS = ['Indian','Foreign or OCI'], SRC_PASS = ['Indian passport','Foreign passport or OCI','I am not sure'];
-const WHO = ['Family in India','Family abroad','A friend','My employer or business','A trust or foundation'];
+const WHO = ['Family','A friend','My employer or business','A trust or foundation','An anjuman or community'], PEOPLE = WHO.slice(0, 2);
+const PLACE = ['Gurgaon','Delhi and NCR','Elsewhere in India','The Gulf','UK or Europe','USA or Canada','Another country'], ABROAD = PLACE.slice(3);
 const STAGE = ['I have not asked yet','I have spoken to them','They have agreed'];
 const HELP = ['A plot or land lead','Legal and title work','Architecture or engineering','Construction or materials','Accounts and tax','Introductions to large donors','My time'];
 const SPREAD = [1,3,6,12,18], FIRST_MONTH = '2027-02', SPAN = 18;   // a pledge starts in February 2027 or next month, whichever is later, and is complete within 18 months of that
@@ -101,7 +102,7 @@ function pledge_(p){
   o.amount = 0; o.start = ''; o.n = ''; o.sure = ''; o.kind = '';
   if (Number(p.amount) > 0) { o.amount = amt(p.amount, 'amount'); o.start = mon(p.start, 'start'); o.n = one(Number(p.n), SPREAD, 'n'); if (k(o.start) + o.n - 1 > last) bad('n'); o.sure = one(p.sure, SURE, 'sure'); o.kind = one(p.kind, KIND, 'kind'); }
   o.help = (Array.isArray(p.help) ? p.help : []).filter((h, i, a) => HELP.indexOf(h) >= 0 && a.indexOf(h) === i).join(' | ');
-  o.srcs = (Array.isArray(p.srcs) ? p.srcs : []).slice(0, MAX_SRC).map(s => ({ who: one(s.who, WHO, 'srcs'), amount: amt(s.amount, 'srcs'), by: mon(s.by, 'srcs'), stage: one(s.stage, STAGE, 'srcs'), passport: s.who === 'Family abroad' ? one(s.passport, SRC_PASS, 'srcs') : '' }));
+  o.srcs = (Array.isArray(p.srcs) ? p.srcs : []).slice(0, MAX_SRC).map(s => ({ who: one(s.who, WHO, 'srcs'), place: one(s.place, PLACE, 'srcs'), amount: amt(s.amount, 'srcs'), by: mon(s.by, 'srcs'), stage: one(s.stage, STAGE, 'srcs'), passport: ABROAD.indexOf(s.place) < 0 ? '' : PEOPLE.indexOf(s.who) >= 0 ? one(s.passport, SRC_PASS, 'srcs') : 'Registered abroad' }));
   if (!o.amount && !o.srcs.length && !o.help) bad('empty');
   if (p.ok !== true) bad('ok');
   o.link = String(p.link || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
@@ -286,7 +287,7 @@ function role_(key){ key = String(key || ''); if (key.length < 16) return ''; if
 function council_(p){
   const role = role_(p.key); if (!role) return { ok: false, error: 'key' };
   const office = role === 'office', M = money_(), src = {}, big = large_(), none = { own: 0, via: 0 };
-  read_('Sources', SH).rows.forEach(s => { (src[s.pledgeId] = src[s.pledgeId] || []).push({ who: s.who, a: Number(s.amount), by: s.by, stage: s.stage, passport: s.passport }); });
+  read_('Sources', SH).rows.forEach(s => { (src[s.pledgeId] = src[s.pledgeId] || []).push({ who: s.who, place: s.place, a: Number(s.amount), by: s.by, stage: s.stage, passport: s.passport }); });
   const rows = read_('Pledges', PH).rows.filter(r => mine_(r) && (r.status === 'confirmed' || r.status === 'check')), ids = {};
   rows.forEach(r => { ids[r.id] = 1; });
   const pledges = rows.map(r => {

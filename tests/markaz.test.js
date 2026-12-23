@@ -56,7 +56,7 @@ test('a name cannot run as a formula', () => {
 });
 const u = (e, id) => council(e).pledges.find(p => p.id === id).u;
 test('the same mobile and email changes the pledge; a different email waits for the Council', () => {
-  const e = env(), a = pledge(e, { srcs: [{ who: 'A friend', amount: 50000, by: '2027-06', stage: 'They have agreed' }] }); e.advance(60000);
+  const e = env(), a = pledge(e, { srcs: [{ who: 'A friend', place: 'Delhi and NCR', amount: 50000, by: '2027-06', stage: 'They have agreed' }] }); e.advance(60000);
   const c = pledge(e, { amount: 200000, who: { mobile: a.b.who.mobile, email: a.b.who.email } });
   assert.deepEqual([c.id, c.was, e.rowsOf('Pledges').length, council(e).pledges[0].srcs.length], [a.id, 100000, 1, 0]);
   const d = pledge(e, { amount: 900000, who: { mobile: a.b.who.mobile } });
@@ -85,7 +85,7 @@ test('hidden groups always hold five or more people between them', () => {
 });
 test('a large pledge joins the total only after a person confirms it, and only what that person saw', () => {
   const e = env(); for (let i = 0; i < 5; i++) pledge(e); e.fresh();
-  const src = a => ({ amount: 5000000, srcs: [{ who: 'My employer or business', amount: a, by: '2027-09', stage: 'They have agreed' }] }), b = pledge(e, src(1000000)); assert.equal(b.large, true);
+  const src = a => ({ amount: 5000000, srcs: [{ who: 'My employer or business', place: 'Gurgaon', amount: a, by: '2027-09', stage: 'They have agreed' }] }), b = pledge(e, src(1000000)); assert.equal(b.large, true);
   const seen = u(e, b.id); e.advance(60000); pledge(e, Object.assign(src(90000000), { who: b.b.who }));
   assert.equal(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'confirm', u: seen }).error, 'changed');
   for (let i = 0; i < 5; i++) pledge(e); assert.equal(e.fresh().total, 1000000);
@@ -148,5 +148,11 @@ test('a pledge is complete within 18 months of February 2027', () => {
   const e = env(), send = x => e.post(body(x));
   assert.ok(send({ start: '2027-02', n: 18 }).ok); assert.ok(send({ start: '2028-07', n: 1 }).ok);
   assert.equal(send({ start: '2027-03', n: 18 }).field, 'n'); assert.equal(send({ start: '2027-02', n: 24 }).field, 'n'); assert.equal(send({ start: '2028-08', n: 1 }).field, 'start');
-  assert.equal(send({ srcs: [{ who: 'A friend', amount: 50000, by: '2028-08', stage: 'They have agreed' }] }).field, 'srcs');
+  assert.equal(send({ srcs: [{ who: 'A friend', place: 'Delhi and NCR', amount: 50000, by: '2028-08', stage: 'They have agreed' }] }).field, 'srcs');
+});
+test('money from elsewhere says where, and foreign money is marked', () => {
+  const e = env(), src = x => ({ srcs: [Object.assign({ who: 'Family', place: 'The Gulf', amount: 50000, by: '2027-06', stage: 'They have agreed', passport: 'Indian passport' }, x)] });
+  assert.equal(e.post(body(src({ place: 'Mars' }))).field, 'srcs'); assert.equal(e.post(body(src({ passport: '' }))).field, 'srcs');
+  pledge(e, src({})); pledge(e, src({ who: 'A trust or foundation', passport: '' })); pledge(e, src({ place: 'Gurgaon' }));
+  assert.deepEqual(council(e).pledges.map(p => p.srcs[0].place + '|' + p.srcs[0].passport).sort(), ['Gurgaon|', 'The Gulf|Indian passport', 'The Gulf|Registered abroad']);
 });

@@ -20,7 +20,7 @@ job('the whole journey, story to live results', 8781, 80, {}, async ({ s, page, 
   await shot(p, '02-empty'); await next(p); assert.match(await p.textContent('#ae'), /1,000 or more/);
   await p.click('[data-amt="500000"]'); await shot(p, '03', 1500); await next(p); await next(p); assert.match(await p.textContent('#body'), /Please choose one payment/); await p.click('[data-n="12"]'); await shot(p, '04'); await next(p);
   await next(p); assert.match(await p.textContent('#body'), /closest/); await p.click('[data-v="certain"]'); await shot(p, '05'); await next(p); await h2(p, 'What kind'); await next(p);
-  await shot(p, '06-none'); await p.selectOption('#s-who', 'Family abroad'); await p.fill('#s-amt', '200000'); await p.click('[data-add]'); await shot(p, '06'); await next(p);
+  await shot(p, '06-none'); assert.ok(!await p.isVisible('#s-pp')); await p.selectOption('#s-pl', 'The Gulf'); assert.ok(await p.isVisible('#s-pp')); await p.fill('#s-amt', '200000'); await p.click('[data-add]'); await shot(p, '06'); await next(p);
   await p.click('[data-help="My time"]'); await shot(p, '07'); await next(p); await next(p); assert.equal(await p.locator('[aria-invalid=true]').count(), 3); await about(p, undefined, 4); await shot(p, '08'); await next(p); await shot(p, '09'); await p.evaluate(() => { document.querySelector('#scr').scrollTop = 9999; }); await shot(p, '09b', 200);
   await p.check('#ok'); await next(p); await p.waitForSelector('#code'); await shot(p, '10');
   await p.fill('#code', s.code() === '000000' ? '111111' : '000000'); await p.waitForFunction(() => /not the code/.test(document.querySelector('#ce').textContent));
