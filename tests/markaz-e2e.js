@@ -58,10 +58,16 @@ job('the opening: without sound, skipped, played from home, and not shown again 
 });
 job('the tabs: each is one phone screen, and Back returns', 8789, 80, {}, async ({ page, shot }) => {
   const p = await page(), at = () => p.getAttribute('.tabs [aria-current]', 'data-tab');
-  for (const [k, w] of [['floor', /squares are pledged/], ['plan', /open door/], ['help', /Questions/]]) { await p.click(`.tabs [data-tab="${k}"]`); await p.waitForFunction(r => new RegExp(r).test(document.querySelector('.view').textContent), w.source); assert.equal(await at(), k); await shot(p, '30-' + k); }
-  await p.goBack(); assert.equal(await at(), 'plan'); await p.goBack(); await p.goBack(); assert.equal(await at(), 'home'); assert.ok(await p.isVisible('.hero .btn'));
+  for (const [k, w] of [['floor', /squares are pledged/], ['markaz', /Walk through/], ['more', /More about/]]) { await p.click(`.tabs [data-tab="${k}"]`); await p.waitForFunction(r => new RegExp(r).test(document.querySelector('.view').textContent), w.source); assert.equal(await at(), k); await shot(p, '30-' + k); }
+  await p.goBack(); assert.equal(await at(), 'markaz'); await p.goBack(); await p.goBack(); assert.equal(await at(), 'home'); assert.ok(await p.isVisible('.hero .btn'));
   await p.click('.tabs .add'); await p.waitForSelector('#amt'); await p.goBack(); await p.waitForSelector('#app', { state: 'hidden' }); assert.equal(await at(), 'home');
   assert.ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
+});
+job('the pages: rooms light up, and every page in More opens, returns and fits', 8790, 80, {}, async ({ page, shot }) => {
+  const p = await page('#markaz'); await p.click('.chips [data-room="2"]'); assert.match(await p.textContent('#room'), /family loses someone/); await p.click('svg [data-room="4"] .wall'); assert.match(await p.textContent('#room'), /youth/i); assert.equal(await p.locator('.chips [aria-pressed=true]').count(), 1);
+  for (const [k, w] of [['plan', 'We are here'], ['trust', 'amanat'], ['ijaza', 'representative in India'], ['help', 'never bought'], ['invite', 'Send on WhatsApp']]) { await p.click('.tabs [data-tab="more"]'); await p.click(`.menu [data-tab="${k}"]`); assert.ok((await p.textContent('.view')).includes(w), k); assert.equal(await p.getAttribute('.tabs [aria-current]', 'data-tab'), 'more'); assert.ok(await p.evaluate(() => { const c = document.documentElement.classList; c.remove('moves'); const ok = document.querySelector('.view').scrollWidth <= innerWidth; c.add('moves'); return ok; }), k + ' fits'); await shot(p, '32-' + k); await p.click('.up'); }
+  await p.click('[data-sound]'); assert.equal(await p.getAttribute('[data-sound]', 'aria-checked'), 'false'); await p.reload(); assert.equal(await p.getAttribute('[data-sound]', 'aria-checked'), 'false');
+  await p.goto(p.url().split('#')[0] + '#trust'); await p.reload(); assert.match(await p.textContent('.view h1'), /trust is guarded/);
 });
 job('the Council page', 8788, 120, {}, async ({ s, page, shot }) => {
   const p = await page('council.html'); await p.fill('#k', 'wrong-key-wrong-key'); await p.click('#kf .b'); await p.waitForFunction(() => document.querySelector('#ke').textContent); await p.fill('#k', 'names-key-for-tests-000'); await p.click('#kf .b'); await p.waitForSelector('main'); await shot(p, '30');

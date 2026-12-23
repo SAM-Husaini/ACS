@@ -43,6 +43,15 @@ const Scenes = (() => {
   const seal = g('tuck', 0, paper(160) + '<path class="pen" d="M118 116c10-14 16-14 18-2s10 8 16-2 10-8 14 2 14 6 20-2 12-6 18 2 12 4 20-4"/>') + '<path class="env" d="M66 134L180 204L294 134V252Q294 262 284 262H76Q66 262 66 252Z"/><path class="envl" d="M66 134L180 204L294 134"/>'
     + g('pop', 1, '<g transform="translate(180 208)"><circle r="27" class="lockd"/><path class="shk" d="M-8 -3V-9A8 8 0 0 1 8 -9V-3"/><rect x="-12" y="-3" width="24" height="17" rx="4" class="lockb"/></g>') + label(1.5, 180, 288, 'ACS Governing Council only');
 
-  const all = { homes, doors, map, load, choose, pray, write, seal };
-  return { draw: name => `<svg viewBox="0 0 360 300" aria-hidden="true">${all[name]}</svg>` };
+  // the headers of the pages behind More: a road, a guarded trust, a letter still to be answered, one home lighting the next, a question answered
+  const ROAD = 'M22 158C92 160 84 98 150 102S232 142 262 104 282 84 300 82', star = (x, y, r) => `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/><rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" transform="rotate(45 ${x} ${y})"/>`;
+  const home = (d, x, y) => line(d, `M${x} ${y}V${y - 40}L${x + 28} ${y - 64}L${x + 56} ${y - 40}V${y}Z`) + `<path class="lit" style="--d:${d + .5}s" d="M${x + 19} ${y}V${y - 18}Q${x + 19} ${y - 28} ${x + 28} ${y - 32}Q${x + 37} ${y - 28} ${x + 37} ${y - 18}V${y}Z"/>`;
+  const road = line(0, ROAD, 'dim') + [[84, 128], [150, 102], [214, 124], [262, 104]].map(([x, y], i) => g('pop', .5 + i * .18, `<circle class="disc" cx="${x}" cy="${y}" r="8"/>`)).join('') + line(.9, 'M282 82V48Q282 26 310 14Q338 26 338 48V82Z') + `<path class="lit" style="--d:1.5s" d="M300 82V58Q300 46 310 42Q320 46 320 58V82Z"/>` + `<circle class="walker" r="8"/>` + g('pop', 1.7, '<circle class="here" cx="84" cy="128" r="16"/>');
+  const trust = `<g class="turn">${star(180, 95, 52)}</g>` + `<g class="turn slow">${star(180, 95, 66)}</g>` + g('pop', .7, '<g transform="translate(180 95)"><circle r="32" class="lockd"/><path class="shk" d="M-10 -4V-11A10 10 0 0 1 10 -11V-4"/><rect x="-15" y="-4" width="30" height="21" rx="5" class="lockb"/></g>');
+  const letter = g('rise', 0, '<rect class="paper" x="106" y="20" width="148" height="172" rx="10"/><text class="pt" x="126" y="54">Ijaza</text>' + [80, 98, 116].map((y, i) => line(.7 + i * .35, `M126 ${y}H${[234, 226, 200][i]}`, 'pen')).join('')) + '<circle class="wait" cx="220" cy="150" r="21"/>';
+  const family = home(0, 24, 158) + line(.7, 'M66 88Q108 40 150 82', 'dim hop') + home(1, 152, 138) + line(1.7, 'M200 68Q246 30 284 76', 'dim hop') + home(2, 280, 158) + '<circle class="spark s1" r="5"/><circle class="spark s2" r="5"/>';
+  const talk = g('pop', .1, '<path class="disc" d="M48 34H196Q212 34 212 50V92Q212 108 196 108H92L68 128V108H48Q32 108 32 92V50Q32 34 48 34Z"/><text class="qm2" x="122" y="87">?</text>') + g('pop', .7, '<path class="reply" d="M178 86H312Q328 86 328 102V140Q328 156 312 156H296V176L272 156H178Q162 156 162 140V102Q162 86 178 86Z"/>') + line(1.1, 'M186 110H300', 'pen') + line(1.35, 'M186 130H262', 'pen');
+
+  const all = { homes, doors, map, load, choose, pray, write, seal, road, trust, letter, family, talk }, low = ['road', 'trust', 'letter', 'family', 'talk'];
+  return { draw: name => `<svg viewBox="0 0 360 ${low.includes(name) ? 196 : 300}" aria-hidden="true">${all[name]}</svg>` };
 })();
