@@ -74,7 +74,7 @@ function createEnv(opts = {}) {
     UrlFetchApp: { fetch: (url, o) => { const body = JSON.parse(o.payload); fetches.push({ url, body }); const code = fetchResponder(body); return { getResponseCode: () => code, getContentText: () => '{}' }; } },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
-      formatDate: (d, tz, f) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value])); return f === 'H' ? String(Number(p.hour)) : p.year + '-' + p.month + '-' + p.day; },
+      formatDate: (d, tz, f) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value])); if (f === 'd MMMM') return new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'long' }).format(d); return f === 'H' ? String(Number(p.hour)) : p.year + '-' + p.month + '-' + p.day; },
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(String(s), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
     },

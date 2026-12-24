@@ -3,10 +3,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { createEnv } = require('./gas-mock');
-const NAMES = 'n'.repeat(24), COUNCIL = 'c'.repeat(24), T0 = Date.parse('2027-01-10T06:00:00Z');
+const NAMES = 'n'.repeat(24), SECRET = 's'.repeat(24), COUNCIL = 'c'.repeat(24), T0 = Date.parse('2027-01-10T06:00:00Z');
 
 function env(o = {}) {
-  const e = createEnv({ file: 'Markaz.gs', exports: '{ doGet, doPost, setup, hourly, mobile_, safe_, box_ }', now: o.now || T0, mailQuota: o.mailQuota, props: Object.assign({ MODE: 'live', OFFICE_KEY: NAMES, COUNCIL_KEY: COUNCIL }, o.props) });
+  const e = createEnv({ file: 'Markaz.gs', exports: '{ doGet, doPost, setup, hourly, mobile_, safe_, box_ }', now: o.now || T0, mailQuota: o.mailQuota, props: Object.assign({ MODE: 'live', PRESIDENT_KEY: NAMES, SECRETARY_KEY: SECRET, COUNCIL_KEY: COUNCIL }, o.props) });
   e.code = () => e.mails.filter(m => /code$/.test(m.subject)).at(-1).subject.slice(0, 6);
   e.fresh = () => { delete e.cache.summary; return e.get({}); };
   return e;
@@ -62,7 +62,7 @@ test('a change waits for a call, and the earlier pledge stands until then', () =
   assert.deepEqual({ ...w().from }, { id: a.id, a: 100000 }); assert.equal(e.post({ action: 'mine', sess: c.sess }).state, 'check');
   e.advance(60000); const d = pledge(e, { amount: 300000, who: { mobile: a.b.who.mobile, email: a.b.who.email } }); assert.equal(e.rowsOf('Pledges').length, 2, 'a second change takes the place of the first');
   e.sheet('Payments') || e.api.setup(); e.sheet('Payments').appendRow([new Date(), a.id, 10000, '', '']);
-  assert.ok(e.post({ action: 'mark', key: NAMES, id: w().id, what: 'confirm', u: w().u }).ok);
+  assert.ok(e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: w().id, what: 'confirm', u: w().u }).ok);
   assert.deepEqual(e.rowsOf('Pledges').map(r => [r.id, r.amount, r.status]), [[a.id, 300000, 'confirmed'], ['M0002', 300000, 'removed']]);
   const p = council(e).pledges; assert.deepEqual([p.length, p[0].paid, p[0].srcs.length], [1, 10000, 0], 'the number and its payments stay together');
   const m = e.post({ action: 'mine', sess: d.sess }); assert.deepEqual([m.state, m.id, m.amount], ['ok', a.id, 300000]); assert.equal(e.post({ action: 'mine', sess: a.sess }).ok, false);
@@ -70,7 +70,7 @@ test('a change waits for a call, and the earlier pledge stands until then', () =
 });
 test('a change that is turned down leaves the earlier pledge, and the phone goes back to it', () => {
   const e = env(), a = pledge(e); e.advance(60000); const c = pledge(e, { amount: 5000, who: a.b.who }), w = council(e).pledges.find(p => p.check);
-  assert.ok(e.post({ action: 'mark', key: NAMES, id: w.id, what: 'remove', u: w.u }).ok); assert.equal(e.post({ action: 'mine', sess: c.sess }).amount, 100000); assert.deepEqual(e.rowsOf('Pledges').map(r => r.status), ['confirmed', 'removed']);
+  assert.ok(e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: w.id, what: 'remove', u: w.u }).ok); assert.equal(e.post({ action: 'mine', sess: c.sess }).amount, 100000); assert.deepEqual(e.rowsOf('Pledges').map(r => r.status), ['confirmed', 'removed']);
 });
 test('a stranger with another email learns nothing and changes nothing', () => {
   const e = env(), a = pledge(e); e.advance(60000); const d = pledge(e, { amount: 900000, who: { mobile: a.b.who.mobile } });
@@ -78,12 +78,26 @@ test('a stranger with another email learns nothing and changes nothing', () => {
 });
 test('a family may share one email', () => { const e = env(), a = pledge(e); e.advance(60000); const b = pledge(e, { who: { email: a.b.who.email } }); assert.notEqual(a.id, b.id); });
 test('a withdrawal is asked for by the person and settled by a call', () => {
-  const e = env(), a = pledge(e), ask = sess => e.post({ action: 'withdraw', sess }).ok, act = what => e.post({ action: 'mark', key: NAMES, id: a.id, what, u: u(e, a.id) });
+  const e = env(), a = pledge(e), ask = sess => e.post({ action: 'withdraw', sess }).ok, act = what => e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: a.id, what, u: u(e, a.id) });
   assert.equal(ask('x'), false); assert.equal(ask(''), false); assert.equal(ask('0'.repeat(32)), false);
   assert.ok(ask(a.sess)); assert.equal(e.fresh().people, 1, 'it stands until the call'); assert.equal(council(e).pledges[0].ask, 'withdraw'); assert.equal(e.post({ action: 'mine', sess: a.sess }).state, 'out');
   assert.ok(act('keep').ok); assert.equal(e.post({ action: 'mine', sess: a.sess }).state, 'ok'); assert.equal(act('keep').ok, false);
   assert.ok(ask(a.sess)); assert.ok(act('confirm').ok); assert.equal(e.fresh().people, 0); assert.match(e.mails.at(-1).subject, /withdrawn/); assert.equal(e.post({ action: 'mine', sess: a.sess }).state, 'gone');
   e.advance(60000); const b = pledge(e, { who: a.b.who }); assert.deepEqual([b.id, b.check], [a.id, false]); assert.equal(e.fresh().people, 1);
+});
+test('every settled request says who, what and why; none can be settled without a reason', () => {
+  const e = env(), a = pledge(e), b = pledge(e), act = (key, id, what, why) => e.post({ action: 'mark', key, id, what, why, u: u(e, id) }); e.post({ action: 'withdraw', sess: a.sess }); e.post({ action: 'withdraw', sess: b.sess });
+  for (const w of [undefined, '', 'because']) assert.equal(act(NAMES, a.id, 'confirm', w).error, 'why'); assert.equal(e.fresh().people, 2);
+  assert.ok(act(NAMES, a.id, 'keep', 'Needs more time').ok); assert.ok(act(SECRET, b.id, 'confirm', 'Would rather not say').ok);
+  e.advance(60000); pledge(e, { amount: 5000, who: a.b.who }); const w = council(e).pledges.find(p => p.check); assert.ok(act(SECRET, w.id, 'remove', 'Entered by mistake').ok);
+  assert.deepEqual(council(e, SECRET).settled.map(x => [x.id, x.what, x.by, x.why].join('|')), ['M0001|declined|Secretary|Entered by mistake', 'M0002|withdrawn|Secretary|Would rather not say', 'M0001|stayed|President|Needs more time']);
+  assert.deepEqual([...council(e, COUNCIL).settled], []); assert.equal(council(e, SECRET).by, 'Secretary');
+});
+test('a request that waits more than three days brings one email each morning, with no names', () => {
+  const e = env({ props: { PRESIDENT_EMAIL: 'p@example.com', SECRETARY_EMAIL: 's@example.com' } }), a = pledge(e), sent = () => e.mails.filter(m => /waiting for your call/.test(m.subject)); e.post({ action: 'withdraw', sess: a.sess });
+  const at = (d, h) => { e.setNow(Date.parse('2027-01-10T00:00:00Z') + (d * 24 + h - 5.5) * 3600000); e.api.hourly(); }; at(3, 10); assert.equal(sent().length, 0); at(4, 8); assert.equal(sent().length, 0);
+  at(4, 9); at(4, 10); assert.equal(sent().length, 1); assert.equal(sent()[0].to, 'p@example.com,s@example.com'); assert.match(sent()[0].body, /M0001, asks to withdraw, since 10 January/); assert.ok(!sent()[0].body.includes(a.b.who.name));
+  at(5, 9); assert.equal(sent().length, 2); e.post({ action: 'mark', key: SECRET, why: 'Needs more time', id: a.id, what: 'keep', u: u(e, a.id) }); at(6, 9); assert.equal(sent().length, 2);
 });
 test('links: open until ACS makes one; then only a link that is on lets a new person pledge', () => {
   const e = env(), link = (what, l, key = NAMES) => e.post({ action: 'link', key, what, link: l }); assert.equal(e.get({}).gate, true); assert.equal(link('new', 'Academy', COUNCIL).error, 'key');
@@ -108,9 +122,9 @@ test('a large pledge joins the total only after a person confirms it, and only w
   const e = env(); for (let i = 0; i < 5; i++) pledge(e); e.fresh();
   const src = a => ({ amount: 5000000, srcs: [{ who: ['My employer or business'], place: ['Gurgaon'], amount: a, by: '2027-09', stage: 'They have agreed' }] }), b = pledge(e, src(1000000)); assert.equal(b.large, true);
   const seen = u(e, b.id); e.setNow(T0 + 60000); assert.ok(e.post({ action: 'withdraw', sess: b.sess }).ok);
-  assert.equal(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'confirm', u: seen }).error, 'changed'); assert.ok(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'keep', u: u(e, b.id) }).ok);
+  assert.equal(e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: b.id, what: 'confirm', u: seen }).error, 'changed'); assert.ok(e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: b.id, what: 'keep', u: u(e, b.id) }).ok);
   for (let i = 0; i < 5; i++) pledge(e); assert.equal(e.fresh().total, 1000000);
-  assert.ok(e.post({ action: 'mark', key: NAMES, id: b.id, what: 'confirm', u: u(e, b.id) }).ok);
+  assert.ok(e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: b.id, what: 'confirm', u: u(e, b.id) }).ok);
   for (let i = 0; i < 4; i++) pledge(e); assert.equal(e.fresh().total, 6400000);
 });
 test('public amounts move in groups of five, so one new pledge gives nothing away', () => {
@@ -125,7 +139,7 @@ test('the two Council keys: both see names, only the office sees contact details
   const c = council(e, COUNCIL), t = JSON.stringify(c); assert.equal(c.pledges[0].name, a.b.who.name); for (const k of ['email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); assert.equal(c.pending.length, 0);
   assert.equal(e.post({ action: 'mark', key: COUNCIL, id: a.id, what: 'remove' }).error, 'key');
 });
-test('no key set means nobody gets in', () => { const e = env({ props: { OFFICE_KEY: '', COUNCIL_KEY: '' } }); assert.equal(council(e, '').error, 'key'); });
+test('no key set means nobody gets in', () => { const e = env({ props: { PRESIDENT_KEY: '', SECRETARY_KEY: '', COUNCIL_KEY: '' } }); assert.equal(council(e, '').error, 'key'); });
 test('payments typed by the Treasurer reach both views; stray and unreadable rows are listed', () => {
   const e = env(), ids = []; e.api.setup(); const pay = (...x) => e.sheet('Payments').appendRow([new Date(), ...x]);
   for (let i = 0; i < 5; i++) ids.push(pledge(e).id);
@@ -165,10 +179,10 @@ test('one mailbox cannot stand for a crowd', () => { const e = env(), q = []; fo
 test('a number is never reused after a row is deleted by hand', () => { const e = env(); pledge(e); pledge(e); e.sheet('Pledges').deleteRow(3); assert.equal(pledge(e).id, 'M0003'); });
 test('hand edits: a month turned into a date, and a column that has moved', () => {
   const e = env(), a = pledge(e), sh = e.sheet('Pledges'), c = sh.data[0].indexOf('start'); sh.data[1][c] = new Date('2027-04-30T18:30:00Z'); assert.equal(council(e).pledges[0].start, '2027-05');
-  sh.insertColumnsAfter(1, 1); sh.data.forEach((r, i) => r.unshift(i ? 'my note' : 'Treasurer')); assert.ok(e.post({ action: 'mark', key: NAMES, id: a.id, what: 'thanked' }).ok);
+  sh.insertColumnsAfter(1, 1); sh.data.forEach((r, i) => r.unshift(i ? 'my note' : 'Treasurer')); assert.ok(e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: a.id, what: 'thanked' }).ok);
   const row = e.rowsOf('Pledges')[0]; assert.deepEqual([row.Treasurer, row.id, row.name], ['my note', a.id, a.b.who.name]);
 });
-test('thirty days after a withdrawal nothing names the person', () => { const e = env(), a = pledge(e); e.post({ action: 'withdraw', sess: a.sess }); e.post({ action: 'mark', key: NAMES, id: a.id, what: 'confirm', u: u(e, a.id) }); e.setNow(T0 + 31 * 86400000); e.api.hourly(); const t = JSON.stringify(e.rowsOf('Pledges')); for (const k of ['name', 'email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); });
+test('thirty days after a withdrawal nothing names the person', () => { const e = env(), a = pledge(e); e.post({ action: 'withdraw', sess: a.sess }); e.post({ action: 'mark', key: NAMES, why: 'Money is tight', id: a.id, what: 'confirm', u: u(e, a.id) }); e.setNow(T0 + 31 * 86400000); e.api.hourly(); const t = JSON.stringify(e.rowsOf('Pledges')); for (const k of ['name', 'email', 'mobile']) assert.ok(!t.includes(a.b.who[k]), k); });
 test('pledging again says what it replaced', () => { const e = env(), a = pledge(e); e.advance(60000); const b = pledge(e, { amount: 0, help: ['My time'], who: a.b.who }); assert.deepEqual([b.was, b.amount], [100000, 0]); });
 test('every pledge is complete by July 2028, whenever it is made', () => {
   const e = env(), send = x => e.post(body(x));

@@ -6,14 +6,15 @@
  *
  * Script properties (Project settings > Script properties). setup() creates the two keys.
  *   MODE         test | live | closed   (default test: everything works, rows are marked test and never counted once live)
- *   OFFICE_KEY   the Council page with names, contact details and the buttons that change things. President and Secretary.
+ *   PRESIDENT_KEY, SECRETARY_KEY  the Council page with names, contact details and the buttons that change things. One each, so that the Log says who decided
+ *   PRESIDENT_EMAIL, SECRETARY_EMAIL  where the reminder goes when a request has waited more than three days
  *   COUNCIL_KEY  the Council page with names, to read only. The other members of the Governing Council.
  *   LARGE_FROM   rupees; a pledge this size joins the public total only after the President or Secretary confirms it (default 1000000)
  *   CODES_HOUR   the most codes sent in one hour (default 300), so that nobody can use up the day's emails
  *   PHONE_OTP    whatsapp = the code goes to the mobile on WhatsApp, and to the email if WhatsApp fails or the person asks. Empty = email only
  *   WA_KEY, WA_OTP  the AiSensy key, and the name of its API campaign on the approved Authentication template. While MODE is test and these are empty, the code is written to the Log sheet instead
  *   MAIL_RESERVE emails kept back for codes before receipts are sent (default 40; about 400 on a Workspace account)
- *   SNAP, NEWS, LAST  kept by the script: the figures on public show, the pledges waiting to join them, the last number given
+ *   SNAP, NEWS, LAST, REMINDED  kept by the script: the figures on public show, the pledges waiting to join them, the last number given
  *   LINKS        the links ACS has given out, kept by the Council page. While there are any, a new pledge needs one that is on
  *   APP_URL      the public address of the register, used in emails
  *
@@ -29,7 +30,8 @@ const PH = ['id','status','test','createdAt','updatedAt','name','mobile','email'
 const SH = ['pledgeId','who','amount','by','stage','passport','place'];
 const YH = ['date','pledgeId','amount','from','note'];   // from: leave empty for the person's own money, write "others" for money they brought
 const NH = ['token','at','test','name','mobile','email','amount','link','state'];
-const LH = ['at','pledgeId','event','detail'];
+const LH = ['at','pledgeId','event','detail','by','why'];   // by: President or Secretary. why: what the person told them on the call
+const WHY = ['Money is tight','Needs more time','Wants to give more','Entered by mistake','Has a concern about the project','Would rather not say'], WAIT_DAYS = 3;
 
 const SURE = ['certain','likely','hope'], KIND = ['gift','khums','loan','unsure'];
 const AGES = ['18 to 29','30 to 44','45 to 59','60 and over'], GENDERS = ['Male','Female'];
@@ -76,7 +78,7 @@ function add_(name, header, rows){
   const v = rows.map(o => line_(sh, o)); sh.getRange(last + 1, 1, v.length, v[0].length).setValues(v);
 }
 function put_(name, header, o){ const sh = sheet_(name, header), v = line_(sh, o); sh.getRange(o._row, 1, 1, v.length).setValues([v]); }
-function log_(id, event, detail){ add_('Log', LH, [{ at: new Date().toISOString(), pledgeId: id, event: event, detail: detail || '' }]); }
+function log_(id, event, detail, by, why){ add_('Log', LH, [{ at: new Date().toISOString(), pledgeId: id, event: event, detail: detail || '', by: by || '', why: why || '' }]); }
 function locked_(fn){ const l = LockService.getScriptLock(); l.waitLock(25000); try { return fn(); } finally { SpreadsheetApp.flush(); l.releaseLock(); } }
 function yes_(v){ return v === true || String(v).toLowerCase() === 'true'; }
 function mine_(p){ return yes_(p.test) === (mode_() === 'test'); }  // test rows count only in test mode, real rows only outside it
@@ -150,7 +152,7 @@ function link_(p){
     else if (!Object.prototype.hasOwnProperty.call(l, g)) return { ok: false, error: 'unknown' };
     else if (p.what === 'on' || p.what === 'off') l[g].on = p.what === 'on';
     else return { ok: false, error: 'unknown' };
-    setProp_('LINKS', JSON.stringify(l)); log_('', 'link ' + p.what, g); return { ok: true, link: g };
+    setProp_('LINKS', JSON.stringify(l)); log_('', 'link ' + p.what, g, by_(p.key)); return { ok: true, link: g };
   });
 }
 
@@ -285,7 +287,17 @@ function monthName_(ym){ return ['January','February','March','April','May','Jun
 function hourly(){
   purge_();
   if (Utilities.formatDate(new Date(), 'Asia/Kolkata', 'H') === '6') locked_(() => { const s = JSON.parse(prop_('SNAP') || 'null'); if (s && s.mode === mode_()) { s.paid = figures_().paid; setProp_('SNAP', JSON.stringify(s)); } });   // payments are typed by hand, so they need no pledge to bring them in
-  receipts_();
+  receipts_(); remind_();
+}
+/** A request that nobody has settled in three days: one email each morning to the President and the Secretary, with pledge numbers and no names. */
+function remind_(){
+  const now = new Date(), day = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd'), to = ['PRESIDENT_EMAIL', 'SECRETARY_EMAIL'].map(prop_).filter(Boolean);
+  if (!to.length || Number(Utilities.formatDate(now, 'Asia/Kolkata', 'H')) < 9 || prop_('REMINDED') === day) return;
+  const old = read_('Pledges', PH).rows.filter(r => mine_(r) && (r.ask || r.status === 'check') && (r.status === 'confirmed' || r.status === 'check') && now - Date.parse(r.askAt || r.updatedAt) > WAIT_DAYS * 86400000); if (!old.length) return;
+  if (MailApp.getRemainingDailyQuota() <= to.length) return;
+  setProp_('REMINDED', day);
+  try { MailApp.sendEmail({ to: to.join(','), name: 'ACS Gurgaon, Markaz Register', subject: old.length + (old.length > 1 ? ' Markaz requests are' : ' Markaz request is') + ' waiting for your call',
+    body: 'Assalamu Alaikum,\n\nWaiting more than ' + WAIT_DAYS + ' days:\n\n' + old.map(r => r.id + ', ' + (r.ask ? 'asks to withdraw' : 'a pledge to check, or a change') + ', since ' + Utilities.formatDate(new Date(r.askAt || r.updatedAt), 'Asia/Kolkata', 'd MMMM')).join('\n') + '\n\nOpen the Council page, then Calls, To confirm. This reminder comes each morning until they are settled.\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); setProp_('REMINDED', ''); }
 }
 /** Personal data we no longer need. Unconfirmed attempts go after two weeks; a withdrawn or replaced pledge loses everything that names the person after thirty days, unless money was received against it. */
 function purge_(){ locked_(() => {
@@ -340,7 +352,13 @@ function summary_(){
 }
 
 /* ---------- what the Council sees ---------- */
-function role_(key){ key = String(key || ''); if (key.length < 16) return ''; if (key === prop_('OFFICE_KEY')) return 'office'; return key === prop_('COUNCIL_KEY') ? 'council' : ''; }
+function by_(key){ key = String(key || ''); return key.length < 16 ? '' : key === prop_('PRESIDENT_KEY') ? 'President' : key === prop_('SECRETARY_KEY') ? 'Secretary' : ''; }
+function role_(key){ key = String(key || ''); if (key.length < 16) return ''; if (by_(key)) return 'office'; return key === prop_('COUNCIL_KEY') ? 'council' : ''; }
+/** The last decisions on requests, newest first: what was decided, by whom, and what the person said. */
+function settled_(){
+  const who = {}; read_('Pledges', PH).rows.filter(mine_).forEach(r => { who[r.id] = r.name; });
+  return read_('Log', LH).rows.filter(x => ['changed', 'withdrawn', 'stayed', 'declined'].indexOf(x.event) >= 0 && x.by && who[x.pledgeId] !== undefined).slice(-40).reverse().map(x => ({ at: x.at, id: x.pledgeId, name: who[x.pledgeId], what: x.event, detail: x.detail, by: x.by, why: x.why }));
+}
 function council_(p){
   const role = role_(p.key); if (!role) return { ok: false, error: 'key' };
   const office = role === 'office', M = money_(), src = {}, big = large_(), none = { own: 0, via: 0 };
@@ -349,13 +367,14 @@ function council_(p){
   rows.forEach(r => { if (r.status === 'confirmed') now[String(r.mobile)] = r; });
   rows.forEach(r => { ids[r.id] = 1; });
   const pledges = rows.map(r => {
-    const s = src[r.id] || [], a = Number(r.amount) || 0, y = M.by[r.id] || none, o = { id: r.id, u: r.updatedAt, name: r.name, check: r.status === 'check', ask: r.ask || '', from: r.status === 'check' && now[String(r.mobile)] ? { id: now[String(r.mobile)].id, a: Number(now[String(r.mobile)].amount) || 0 } : null, a: a, paid: y.own, via: y.via, start: r.start, n: Number(r.n) || 1, sure: r.sure, kind: r.kind, foreign: r.passport !== 'Indian', srcs: s, help: r.help ? String(r.help).split(' | ') : [], link: r.link,
+    const s = src[r.id] || [], a = Number(r.amount) || 0, y = M.by[r.id] || none, o = { id: r.id, u: r.updatedAt, name: r.name, check: r.status === 'check', ask: r.ask || '', since: r.ask ? r.askAt : r.status === 'check' ? r.updatedAt : '', from: r.status === 'check' && now[String(r.mobile)] ? { id: now[String(r.mobile)].id, a: Number(now[String(r.mobile)].amount) || 0 } : null, a: a, paid: y.own, via: y.via, start: r.start, n: Number(r.n) || 1, sure: r.sure, kind: r.kind, foreign: r.passport !== 'Indian', srcs: s, help: r.help ? String(r.help).split(' | ') : [], link: r.link,
       confirm: r.status === 'confirmed' && !r.okAt && (a >= big || (a && r.kind === 'unsure') || s.some(x => x.a >= big)), thanked: !!r.thankedAt, at: r.createdAt };
     return office ? Object.assign(o, { mobile: String(r.mobile), email: r.email, age: r.age, gender: r.gender, job: r.job, area: r.area }) : o;
   });
   const done = {}; rows.forEach(r => { done[String(r.mobile)] = 1; });
   const seen = {}, pend = read_('Pending', NH).rows.filter(r => mine_(r) && r.state !== 'confirmed' && !done[String(r.mobile)]).reverse().filter(r => seen[r.mobile] ? false : (seen[r.mobile] = true));
   return { ok: true, office: office, mode: mode_(), now: month_(new Date()), at: new Date().toISOString(), fund: FUND, goal: PEOPLE_GOAL, cash: M.all, mailLeft: MailApp.getRemainingDailyQuota(), pledges: pledges,
+    by: by_(p.key), reminders: !!(prop_('PRESIDENT_EMAIL') || prop_('SECRETARY_EMAIL')), settled: office ? settled_() : [],
     links: office ? Object.keys(links_()).map(k => ({ k: k, on: links_()[k].on })) : [],
     pendingCount: pend.length, pending: office ? pend.slice(0, 100).map(r => ({ at: r.at, name: r.name, mobile: String(r.mobile), a: Number(r.amount) || 0, state: r.state })) : [],
     strayPayments: Object.keys(M.by).filter(id => !ids[id]).concat(M.odd) };
@@ -368,30 +387,31 @@ function mark_(p){
     const all = read_('Pledges', PH).rows, r = all.filter(x => x.id === p.id)[0]; if (!r) return { ok: false, error: 'unknown' };
     const now = new Date().toISOString(), twin = all.filter(x => x.id !== r.id && String(x.mobile) === String(r.mobile) && yes_(x.test) === yes_(r.test) && (x.status === 'confirmed' || x.status === 'check'));
     if (p.what !== 'thanked' && p.u !== r.updatedAt) return { ok: false, error: 'changed' };         // edited since the page was loaded
+    const by = by_(p.key), base = twin.filter(x => x.status === 'confirmed')[0], request = r.ask || (r.status === 'check' && base), why = WHY.indexOf(p.why) >= 0 ? p.why : '';
+    let event = p.what, id = r.id;
+    if (request && p.what !== 'thanked' && !why) return { ok: false, error: 'why' };                 // a request is settled only with what the person said
     if (p.what === 'thanked') r.thankedAt = now;
     else if (p.what === 'confirm' && r.ask === 'withdraw') {                                         // after the call: everything under this number is withdrawn
-      twin.concat(r).forEach(x => { x.status = 'withdrawn'; x.ask = ''; x.updatedAt = now; put_('Pledges', PH, x); log_(x.id, 'withdrawn', rupees_(x.amount || 0)); }); news_(r.id);
+      twin.concat(r).forEach(x => { x.status = 'withdrawn'; x.ask = ''; x.updatedAt = now; put_('Pledges', PH, x); log_(x.id, 'withdrawn', rupees_(x.amount || 0), by, why); }); news_(r.id);
       try { if (MailApp.getRemainingDailyQuota() > (Number(prop_('MAIL_RESERVE')) || 40)) MailApp.sendEmail({ to: r.email, name: 'ACS Gurgaon, Markaz Register', subject: 'Your Markaz pledge is withdrawn', body: 'Assalamu Alaikum,\n\nAs you asked, your Markaz pledge is withdrawn. Nothing more is needed. Your details are deleted after ' + FORGET_DAYS + ' days, unless money has been received.\n\nThe door stays open.\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); }
       return { ok: true };
     }
-    else if (p.what === 'keep' && r.ask) { r.ask = ''; r.askAt = ''; r.updatedAt = now; }              // after the call they chose to stay
+    else if (p.what === 'keep' && r.ask) { event = 'stayed'; r.ask = ''; r.askAt = ''; r.updatedAt = now; }              // after the call they chose to stay
     else if (p.what === 'confirm') {
-      const base = twin.filter(x => x.status === 'confirmed')[0];
       if (r.status === 'check' && base) {                                                            // the change is written into the pledge already held, so its number and its payments stay together
         TAKES.forEach(k => { base[k] = r[k]; }); base.ask = ''; base.askAt = ''; base.receiptAt = ''; base.okAt = base.updatedAt = now; base.pubAmt = Number(r.amount) || 0; put_('Pledges', PH, base);
         shelve_(base.id); sources_(r.id).forEach(s => { s.pledgeId = base.id; put_('Sources', SH, s); });
-        r.status = 'removed'; r.updatedAt = now; r.sessHash = ''; put_('Pledges', PH, r); log_(base.id, 'changed', 'to ' + rupees_(base.amount || 0) + ', asked as ' + r.id); news_(base.id); return { ok: true };
+        r.status = 'removed'; r.updatedAt = now; r.sessHash = ''; put_('Pledges', PH, r); log_(base.id, 'changed', 'To ' + rupees_(base.amount || 0) + ', asked as ' + r.id, by, why); news_(base.id); return { ok: true };
       }
       r.okAt = now; r.pubAmt = Number(r.amount) || 0; r.status = 'confirmed'; news_(r.id);
     }
     else if (p.what === 'remove') {
-      const base = twin.filter(x => x.status === 'confirmed')[0];
-      if (r.status === 'check' && base) { if (base.email === r.email || r.proved === 'mobile') { base.sessHash = r.sessHash; base.updatedAt = now; put_('Pledges', PH, base); } r.sessHash = ''; }   // the earlier pledge stands, and the person's phone goes back to it
+      if (r.status === 'check' && base) { event = 'declined'; id = base.id; if (base.email === r.email || r.proved === 'mobile') { base.sessHash = r.sessHash; base.updatedAt = now; put_('Pledges', PH, base); } r.sessHash = ''; }   // the earlier pledge stands, and the person's phone goes back to it
       else news_(r.id);
       r.status = 'removed'; r.updatedAt = now;
     }
     else return { ok: false, error: 'unknown' };
-    put_('Pledges', PH, r); log_(r.id, p.what, ''); return { ok: true };
+    put_('Pledges', PH, r); log_(id, event, event === 'declined' ? 'Stays at ' + rupees_(base.amount || 0) + ', asked as ' + r.id : '', by, why); return { ok: true };
   });
 }
 
@@ -399,7 +419,7 @@ function mark_(p){
 function setup(){
   [['Pledges', PH], ['Sources', SH], ['Payments', YH], ['Pending', NH], ['Log', LH]].forEach(x => sheet_(x[0], x[1]));
   const P = PropertiesService.getScriptProperties();
-  ['OFFICE_KEY', 'COUNCIL_KEY'].forEach(k => { if (!prop_(k)) P.setProperty(k, rand_(24)); });
+  ['PRESIDENT_KEY', 'SECRETARY_KEY', 'COUNCIL_KEY'].forEach(k => { if (!prop_(k)) P.setProperty(k, rand_(24)); });
   if (!prop_('MODE')) P.setProperty('MODE', 'test');
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'hourly').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('hourly').timeBased().everyHours(1).create();

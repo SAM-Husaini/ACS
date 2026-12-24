@@ -27,8 +27,8 @@ Every answer is needed. A person may leave out one of the two pledges, but whate
 
 1. The person opens **My pledge** on the phone they used and taps "Ask to change it" or "Ask to withdraw". A change needs a new code. From another phone, the same mobile number and a code start a change; a withdrawal goes through the Secretary.
 2. Nothing changes yet. The earlier pledge stands, and stays in the public total.
-3. The request appears first on the Council page, under Calls, To confirm. The President or the Secretary calls the person, then taps "Make the change" or "Keep the old one"; "Withdraw it" or "They will stay".
-4. The person is told by email. The pledge keeps its number and its payments. Each step is written in the Log sheet.
+3. The request appears first on the Council page, under Calls, To confirm. The President or the Secretary calls the person, then taps "Make the change" or "Keep the old one"; "Withdraw it" or "They will stay". One more tap records what the person said. A request cannot be settled without it; "Would rather not say" is one of the answers.
+4. The person is told by email. The pledge keeps its number and its payments. The decision, the reason, the date and who made it are under Calls, Settled, and in the Log sheet. If a request waits more than three days, both office holders get an email each morning until it is settled.
 
 Nobody pays anything. The kind of money is Hadiya unless they change it on the check page.
 
@@ -46,7 +46,8 @@ Script properties (Project settings > Script properties):
 | Property | Value |
 |---|---|
 | `MODE` | `test` at first, `live` at launch, `closed` to pause |
-| `OFFICE_KEY` | Made by `setup`. President and Secretary only: names, contact details and buttons |
+| `PRESIDENT_KEY`, `SECRETARY_KEY` | Made by `setup`. One each, never shared: names, contact details and buttons. The register records whose key settled each request |
+| `PRESIDENT_EMAIL`, `SECRETARY_EMAIL` | Where the morning reminder goes when a request has waited more than three days. It carries pledge numbers, no names |
 | `COUNCIL_KEY` | Made by `setup`. The other Governing Council members: names and amounts, to read only |
 | `APP_URL` | The public address of the register |
 | `SECRETARY_PHONE` | The Secretary's WhatsApp number, for the receipt. Change it when the Secretary changes |

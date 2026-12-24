@@ -17,7 +17,7 @@ function seed(env, n) {   // invented people, always the same ones
   env.rowsOf('Pledges').forEach((p, i) => { if (i % 12 === 0) env.sheets.Payments.appendRow([new Date(), p.id, Math.round(p.amount / p.n), '', '']); if (p.amount >= 1000000 && i % 3) env.post({ action: 'mark', key: env.props.OFFICE_KEY, id: p.id, what: 'confirm', u: p.updatedAt }); });
 }
 function start(port = 8770, n = 0, props = {}) {
-  const env = createEnv({ file: 'Markaz.gs', exports: '{ doGet, doPost, setup, hourly }', mailQuota: 1e6, props: Object.assign({ MODE: 'live', OFFICE_KEY: 'names-key-for-tests-000', COUNCIL_KEY: 'council-key-for-tests-0' }, props) });
+  const env = createEnv({ file: 'Markaz.gs', exports: '{ doGet, doPost, setup, hourly }', mailQuota: 1e6, props: Object.assign({ MODE: 'live', PRESIDENT_KEY: 'names-key-for-tests-000', SECRETARY_KEY: 'secretary-key-for-test-0', COUNCIL_KEY: 'council-key-for-tests-0' }, props) });
   env.api.setup(); seed(env, n); env.down = false; env.delay = 0;
   const root = path.join(__dirname, '..');
   const server = http.createServer((req, res) => {
