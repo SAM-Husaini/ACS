@@ -13,10 +13,10 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /** Plain-text POST and simple GET, so Apps Script needs no preflight. Always resolves; {error:'net'} when nothing came back. */
-async function call(body) {
+async function call(body, link = '') {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 40000);
   try {
-    const r = await fetch(window.MARKAZ.endpoint, body ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: c.signal } : { signal: c.signal });
+    const r = await fetch(window.MARKAZ.endpoint + (link ? '?g=' + link : ''), body ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: c.signal } : { signal: c.signal });
     return await r.json();
   } catch (e) { return { ok: false, error: 'net' }; } finally { clearTimeout(t); }
 }

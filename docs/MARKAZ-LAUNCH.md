@@ -10,8 +10,8 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 | The WhatsApp number of the Secretary of ACS | The page and receipt name the office, not the person. Put the number in `help.phone` in `markaz/config.js` and in `SECRETARY_PHONE` below |
 | The Chartered Accountant's answers on 80G and on foreign passport or OCI donors (FCRA) | The page promises neither |
 | An aalim's reading of the Khums wording, and of "sincere niyyat, not a nazr, an ahd or an oath" | The page makes religious statements |
-| A lawyer's reading of the two declarations on the check page and in the receipt, and of what we say we do with people's details | The wording is a draft. The main duties of the data protection law (DPDP Act) begin on 13 May 2027, while the register is still in use |
-| An architect's view of the rooms against ₹5 crore | The Markaz page shows 14 rooms, as ideas |
+| A lawyer's reading of the two declarations on the check page and in the receipt, of what we say we do with people's details, and of the call before a withdrawal | The wording is a draft. The law expects withdrawing consent to be as easy as giving it, so the call may slow a withdrawal but must not refuse it. The main duties of the data protection law (DPDP Act) begin on 13 May 2027, while the register is still in use |
+| An architect's view of the rooms against ₹5 crore | The Markaz page shows 16 rooms, as ideas. Parking and a play area need open land or a basement, so ask about both |
 | The Secretary's consent to show the office's number | It will be public |
 | A Google Workspace account for the script | A free Gmail account sends about 100 emails a day, a Workspace account about 1,500. Every pledge uses two |
 
@@ -20,6 +20,15 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 1. Hears the story, about 80 seconds, or skips it.
 2. Makes **Pledge 1**, "How much money can I contribute?", **Pledge 2**, "How much contribution can I bring in?", or both. Each asks how much, by when and how sure.
 3. Gives a few details, ticks two boxes (true details and lawful money; use of their details) and types one code.
+
+Every answer is needed. A person may leave out one of the two pledges, but whatever they pledge must be complete.
+
+## Changing or withdrawing a pledge
+
+1. The person opens **My pledge** on the phone they used and taps "Ask to change it" or "Ask to withdraw". A change needs a new code. From another phone, the same mobile number and a code start a change; a withdrawal goes through the Secretary.
+2. Nothing changes yet. The earlier pledge stands, and stays in the public total.
+3. The request appears first on the Council page, under Calls, To confirm. The President or the Treasurer calls the person, then taps "Make the change" or "Keep the old one"; "Withdraw it" or "They will stay".
+4. The person is told by email. The pledge keeps its number and its payments. Each step is written in the Log sheet.
 
 Nobody pays anything. The kind of money is Hadiya unless they change it on the check page.
 
@@ -51,15 +60,17 @@ Send keys one to one, never in a group. To cancel a key, change its value.
 
 ## 3. Test, then open
 
-1. With `MODE` at `test`, make a pledge on your own phone. With `PHONE_OTP` at `whatsapp`, try one Indian and one overseas number, and the email fallback. Check the code, the receipt, the change and the withdrawal.
+1. With `MODE` at `test`, make a pledge on your own phone. With `PHONE_OTP` at `whatsapp`, try one Indian and one overseas number, and the email fallback. Check the code, the receipt, the request to change and the request to withdraw.
 2. Open the Council page with each key.
 3. Set `MODE` to `live`. Test rows stay in the Sheet, marked, and are never counted.
 4. Send the link to yourself on WhatsApp first, and check that the picture and the title "ACS Gurgaon Markaz" appear. WhatsApp remembers what it first sees.
-5. Share the link. To see which group a pledge came from, add a short word: `.../markaz/?g=academy`, `?g=ladies`, `?g=council`.
+5. On the Council page, under People, Links, make one link for each group **before sharing anything**. Until the first link is made, anyone can open the register. After that, it opens only from a link that is on.
+6. Copy each link into its own group. A link can still be forwarded: WhatsApp gives no way to stop that. If one travels too far, switch it off and make another. Those who have pledged keep their page.
 
 ## 4. Every week
 
-- **Waiting**: call each large or doubtful pledge, then confirm it.
+- **Calls, To confirm**: call each person who asks to change or withdraw, and each large or doubtful pledge, then settle it.
+- **People, Links and Groups**: see where pledges come from, and switch off any link that has travelled too far.
 - **Payments sheet**: one row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for pledge 1, the person's own money; `others` for pledge 2, money they brought in), `note`.
 - **Due**: write to people before their first date.
 - Do not sort or delete rows in the Pledges sheet while the register is live. Use the Council page.
