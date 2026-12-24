@@ -13,12 +13,11 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 | A lawyer's reading of the two declarations on the check page and in the receipt, and of what we say we do with people's details | The wording is a draft. The main duties of the data protection law (DPDP Act) begin on 13 May 2027, while the register is still in use |
 | An architect's view of the rooms against ₹5 crore | The Markaz page shows 14 rooms, as ideas |
 | The Secretary's consent to show the office's number | It will be public |
-| `markaz/story.mp3` recorded in the approved script | Until it is replaced, the captions and the voice do not match |
 | A Google Workspace account for the script | A free Gmail account sends about 100 emails a day, a Workspace account about 1,500. Every pledge uses two |
 
 ## What a person does
 
-1. Hears the story, about 90 seconds, or skips it.
+1. Hears the story, about 80 seconds, or skips it.
 2. Makes **Pledge 1**, "How much money can I contribute?", **Pledge 2**, "How much contribution can I bring in?", or both. Each asks how much, by when and how sure.
 3. Gives a few details, ticks two boxes (true details and lawful money; use of their details) and types one code.
 
