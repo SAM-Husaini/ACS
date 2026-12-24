@@ -34,7 +34,7 @@ Nobody pays anything. The kind of money is Hadiya unless they change it on the c
 
 ## 2. Set up the backend (about 20 minutes)
 
-1. Create a new Google Sheet, "ACS Markaz Register", in the account that will send the emails. **Share it with nobody outside the Governing Council.** It holds names and mobile numbers.
+1. Create a new Google Sheet, "ACS Markaz Register", in the account that will send the emails. **Share it with nobody but the President and the Secretary.** It holds names and mobile numbers.
 2. Extensions > Apps Script. Paste `backend/Markaz.gs` over what is there. Save.
 3. Set the time zone to Kolkata in Project settings.
 4. Run `setup` once and allow the permissions. It makes the sheets, the hourly job and two keys.
@@ -71,7 +71,7 @@ Send keys one to one, never in a group. To cancel a key, change its value.
 
 - **Calls, To confirm**: call each person who asks to change or withdraw, and each large or doubtful pledge, then settle it.
 - **People, Links and Groups**: see where pledges come from, and switch off any link that has travelled too far.
-- **Payments sheet**: one row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for pledge 1, the person's own money; `others` for pledge 2, money they brought in), `note`.
+- **Payments sheet**: the Treasurer gives the Secretary the list of receipts, and the Secretary types them. The Sheet also holds mobile numbers and emails, which the page says only the President and the Secretary can see, so do not share it with anyone else. One row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for pledge 1, the person's own money; `others` for pledge 2, money they brought in), `note`.
 - **Due**: write to people before their first date.
 - Do not sort or delete rows in the Pledges sheet while the register is live. Use the Council page.
 

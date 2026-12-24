@@ -17,7 +17,7 @@
  *   LINKS        the links ACS has given out, kept by the Council page. While there are any, a new pledge needs one that is on
  *   APP_URL      the public address of the register, used in emails
  *
- * Sheets: Pledges, Sources, Payments (the Treasurer types payments here), Pending, Log.
+ * Sheets: Pledges, Sources, Payments (typed by the President or the Secretary, from the Treasurer's record), Pending, Log.
  */
 const VERSION = 'markaz-1.1';
 const FUND = 4707702;          // audited Building Fund, 31 March 2026
