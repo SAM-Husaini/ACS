@@ -6,9 +6,9 @@
  *
  * Script properties (Project settings > Script properties). setup() creates the two keys.
  *   MODE         test | live | closed   (default test: everything works, rows are marked test and never counted once live)
- *   OFFICE_KEY   the Council page with names, contact details and the buttons that change things. President and Treasurer.
+ *   OFFICE_KEY   the Council page with names, contact details and the buttons that change things. President and Secretary.
  *   COUNCIL_KEY  the Council page with names, to read only. The other members of the Governing Council.
- *   LARGE_FROM   rupees; a pledge this size joins the public total only after the President or Treasurer confirms it (default 1000000)
+ *   LARGE_FROM   rupees; a pledge this size joins the public total only after the President or Secretary confirms it (default 1000000)
  *   CODES_HOUR   the most codes sent in one hour (default 300), so that nobody can use up the day's emails
  *   PHONE_OTP    whatsapp = the code goes to the mobile on WhatsApp, and to the email if WhatsApp fails or the person asks. Empty = email only
  *   WA_KEY, WA_OTP  the AiSensy key, and the name of its API campaign on the approved Authentication template. While MODE is test and these are empty, the code is written to the Log sheet instead
@@ -216,7 +216,7 @@ function verify_(p){
 
 /**
  * The mobile number is the person: one number, one pledge. The first pledge counts at once. A change never does: it waits beside
- * the pledge it would replace until the President or the Treasurer has called, and the earlier pledge stands until then.
+ * the pledge it would replace until the President or the Secretary has called, and the earlier pledge stands until then.
  */
 function save_(o, via){
   const now = new Date().toISOString(), test = mode_() === 'test', P = read_('Pledges', PH), box = box_(o.email), sess = rand_(32), big = large_(), sure = via === 'mobile';
@@ -254,7 +254,7 @@ function state_(p){
   return state !== 'ok' ? { ok: true, state: state } : { ok: true, state: state, id: r.id, amount: Number(r.amount) || 0, start: r.start, n: Number(r.n) || 0, sure: r.sure, kind: r.kind || 'gift', help: r.help ? String(r.help).split(' | ') : [],
     srcs: sources_(r.id).map(s => ({ who: String(s.who).split(', '), place: String(s.place).split(', '), amount: Number(s.amount), by: s.by, stage: s.stage, passport: s.passport })) };
 }
-/** Asking to withdraw changes nothing by itself. The pledge stands until the President or the Treasurer has called and settled it. */
+/** Asking to withdraw changes nothing by itself. The pledge stands until the President or the Secretary has called and settled it. */
 function withdraw_(p){
   return locked_(() => {
     const r = held_(p); if (!r || r.status === 'withdrawn') return { ok: false, error: 'unknown' };
@@ -278,7 +278,7 @@ function receipts_(only){
     if (src.length) L.push('Pledge 2, I can bring in: ' + rupees_(src.reduce((a, s) => a + Number(s.amount), 0)) + ' from ' + src.length + (src.length > 1 ? ' sources' : ' source'));
     if (r.help) L.push('Skills and help: ' + String(r.help).split(' | ').join(', '));
     try { MailApp.sendEmail({ to: r.email, name: 'ACS Gurgaon, Markaz Register', subject: 'Your Markaz pledge, ' + r.id,
-      body: 'Assalamu Alaikum,\n\nJazakAllah Khair. This is what you told us.\n\n' + L.join('\n') + '\n\nThis is a sincere niyyat. It is not a nazr, an ahd, an oath or a legal contract. Nothing has been charged.\n\nYou declared that you are 18 or over, that your details are true, and that money you give will be lawfully yours. You agreed that ACS may use your details for this register and to reach you about it. You may withdraw that consent at any time: ask on your pledge page, or write to the Secretary.\n\nYour name and pledge will be visible only to the ACS Governing Council. Everyone else sees only the number of people and the total, live.\n\nWe will never ask you for a password, a code or card details. Before you pay anyone, check the account details on the register itself.\n\nQuestions? Ask the Secretary of ACS' + (prop_('SECRETARY_PHONE') ? ', on WhatsApp at ' + prop_('SECRETARY_PHONE') : '') + '.\n\nTo change or withdraw it, open My pledge on the phone you used, or write to the Secretary. The President or the Treasurer will call you before anything changes. Until then, your pledge stands.\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); stamp(r.id, ''); }
+      body: 'Assalamu Alaikum,\n\nJazakAllah Khair. This is what you told us.\n\n' + L.join('\n') + '\n\nThis is a sincere niyyat. It is not a nazr, an ahd, an oath or a legal contract. Nothing has been charged.\n\nYou declared that you are 18 or over, that your details are true, and that money you give will be lawfully yours. You agreed that ACS may use your details for this register and to reach you about it. You may withdraw that consent at any time: ask on your pledge page, or write to the Secretary.\n\nYour name and pledge will be visible only to the ACS Governing Council. Everyone else sees only the number of people and the total, live.\n\nWe will never ask you for a password, a code or card details. Before you pay anyone, check the account details on the register itself.\n\nQuestions? Ask the Secretary of ACS' + (prop_('SECRETARY_PHONE') ? ', on WhatsApp at ' + prop_('SECRETARY_PHONE') : '') + '.\n\nTo change or withdraw it, open My pledge on the phone you used, or write to the Secretary. The President or the Secretary will call you before anything changes. Until then, your pledge stands.\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); stamp(r.id, ''); }
   }
 }
 function monthName_(ym){ return ['January','February','March','April','May','June','July','August','September','October','November','December'][Number(String(ym).slice(5)) - 1] + ' ' + String(ym).slice(0, 4); }
@@ -360,7 +360,7 @@ function council_(p){
     pendingCount: pend.length, pending: office ? pend.slice(0, 100).map(r => ({ at: r.at, name: r.name, mobile: String(r.mobile), a: Number(r.amount) || 0, state: r.state })) : [],
     strayPayments: Object.keys(M.by).filter(id => !ids[id]).concat(M.odd) };
 }
-/** What the President or Treasurer can do about a pledge from the Council page. Everything else is done in the Sheet. */
+/** What the President or Secretary can do about a pledge from the Council page. Everything else is done in the Sheet. */
 const TAKES = ['name','email','age','gender','job','area','passport','amount','start','n','sure','kind','help','sessHash','proved','agreedAt','terms'];
 function mark_(p){
   if (role_(p.key) !== 'office') return { ok: false, error: 'key' };
