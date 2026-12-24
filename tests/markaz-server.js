@@ -14,7 +14,7 @@ function seed(env, n) {   // invented people, always the same ones
     const b = { action: 'send', cid: 's' + i, amount: one([10000, 25000, 50000, 50000, 100000, 100000, 200000, 500000, 500000, 1000000, 2500000]), start: `${Math.floor(k / 12)}-${String(k % 12 + 1).padStart(2, '0')}`, n: one([1, 1, 3, 6, 12, 18].filter(n => off + n <= 18)), sure: one(['certain', 'likely', 'likely', 'hope']), kind: one(['gift', 'gift', 'gift', 'gift', 'khums', 'loan']), help, srcs, who, ok: true, agree: true, link: one(['academy', 'ladies-wing', 'council']) };
     const t = env.post(b); env.post({ action: 'verify', cid: b.cid, token: t.token, code: env.mails.filter(m => /code$/.test(m.subject)).at(-1).subject.slice(0, 6) });
   }
-  env.rowsOf('Pledges').forEach((p, i) => { if (i % 12 === 0) env.sheets.Payments.appendRow([new Date(), p.id, Math.round(p.amount / p.n), '', '']); if (p.amount >= 1000000 && i % 3) env.post({ action: 'mark', key: env.props.OFFICE_KEY, id: p.id, what: 'confirm', u: p.updatedAt }); });
+  env.rowsOf('Pledges').forEach((p, i) => { if (i % 12 === 0) env.sheets.Payments.appendRow([new Date(), p.id, Math.round(p.amount / p.n), '', '']); if (p.amount >= 1000000 && i % 3) env.post({ action: 'mark', key: env.props.PRESIDENT_KEY, id: p.id, what: 'confirm', u: p.updatedAt }); });
 }
 function start(port = 8770, n = 0, props = {}) {
   const env = createEnv({ file: 'Markaz.gs', exports: '{ doGet, doPost, setup, hourly }', mailQuota: 1e6, props: Object.assign({ MODE: 'live', PRESIDENT_KEY: 'names-key-for-tests-000', SECRETARY_KEY: 'secretary-key-for-test-0', COUNCIL_KEY: 'council-key-for-tests-0' }, props) });

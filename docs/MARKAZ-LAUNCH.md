@@ -18,7 +18,7 @@ The register is at `markaz/`; the Council page is `markaz/council.html`. Merging
 ## What a person does
 
 1. Hears the story, about 80 seconds, or skips it.
-2. Makes **Pledge 1**, "How much money can I contribute?", **Pledge 2**, "How much contribution can I bring in?", or both. Each asks how much, by when and how sure.
+2. Makes **Primary Pledge**, "How much money can I contribute?", **Secondary Pledge**, "How much contribution can I bring in?", or both. The Primary Pledge is their own money; the Secondary Pledge is money others may give because they ask. Each asks how much, by when and how sure.
 3. Gives a few details, ticks two boxes (true details and lawful money; use of their details) and types one code.
 
 Every answer is needed. A person may leave out one of the two pledges, but whatever they pledge must be complete.
@@ -72,7 +72,7 @@ Send keys one to one, never in a group. To cancel a key, change its value.
 
 - **Calls, To confirm**: call each person who asks to change or withdraw, and each large or doubtful pledge, then settle it.
 - **People, Links and Groups**: see where pledges come from, and switch off any link that has travelled too far.
-- **Payments sheet**: the Treasurer gives the Secretary the list of receipts, and the Secretary types them. The Sheet also holds mobile numbers and emails, which the page says only the President and the Secretary can see, so do not share it with anyone else. One row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for pledge 1, the person's own money; `others` for pledge 2, money they brought in), `note`.
+- **Payments sheet**: the Treasurer gives the Secretary the list of receipts, and the Secretary types them. The Sheet also holds mobile numbers and emails, which the page says only the President and the Secretary can see, so do not share it with anyone else. One row for each payment received: `date`, `pledgeId` (such as M0012), `amount`, `from` (empty for Primary Pledge, the person's own money; `others` for Secondary Pledge, money they brought in), `note`.
 - **Due**: write to people before their first date.
 - Do not sort or delete rows in the Pledges sheet while the register is live. Use the Council page.
 

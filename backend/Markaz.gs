@@ -274,10 +274,10 @@ function receipts_(only){
     if (MailApp.getRemainingDailyQuota() <= (Number(prop_('MAIL_RESERVE')) || 40)) return;
     if (!stamp(r.id, new Date().toISOString())) continue;
     const src = sources_(r.id), L = [];
-    if (r.amount) L.push('Pledge 1, I contribute: ' + rupees_(r.amount) + (Number(r.n) > 1 ? ', over ' + r.n + ' months from ' : ', in one payment in ') + monthName_(r.start));
+    if (r.amount) L.push('Primary Pledge, I contribute: ' + rupees_(r.amount) + (Number(r.n) > 1 ? ', over ' + r.n + ' months from ' : ', in one payment in ') + monthName_(r.start));
     if (r.kind === 'khums') L.push('Kind: Khums. We will not collect it until the ijaza is in writing.');
     if (r.kind === 'loan') L.push('Kind: interest-free loan, on terms to be agreed in writing.');
-    if (src.length) L.push('Pledge 2, I can bring in: ' + rupees_(src.reduce((a, s) => a + Number(s.amount), 0)) + ' from ' + src.length + (src.length > 1 ? ' sources' : ' source'));
+    if (src.length) L.push('Secondary Pledge, I can bring in: ' + rupees_(src.reduce((a, s) => a + Number(s.amount), 0)) + ' from ' + src.length + (src.length > 1 ? ' sources' : ' source'));
     if (r.help) L.push('Skills and help: ' + String(r.help).split(' | ').join(', '));
     try { MailApp.sendEmail({ to: r.email, name: 'ACS Gurgaon, Markaz Register', subject: 'Your Markaz pledge, ' + r.id,
       body: 'Assalamu Alaikum,\n\nJazakAllah Khair. This is what you told us.\n\n' + L.join('\n') + '\n\nThis is a sincere niyyat. It is not a nazr, an ahd, an oath or a legal contract. Nothing has been charged.\n\nYou declared that you are 18 or over, that your details are true, and that money you give will be lawfully yours. You agreed that ACS may use your details for this register and to reach you about it. You may withdraw that consent at any time: ask on your pledge page, or write to the Secretary.\n\nYour name and pledge will be visible only to the ACS Governing Council. Everyone else sees only the number of people and the total, live.\n\nWe will never ask you for a password, a code or card details. Before you pay anyone, check the account details on the register itself.\n\nQuestions? Ask the Secretary of ACS' + (prop_('SECRETARY_PHONE') ? ', on WhatsApp at ' + prop_('SECRETARY_PHONE') : '') + '.\n\nTo change or withdraw it, open My pledge on the phone you used, or write to the Secretary. The President or the Secretary will call you before anything changes. Until then, your pledge stands.\n\nAhlebait Cultural Society, Gurgaon' }); } catch (x) { console.error(x); stamp(r.id, ''); }
@@ -337,8 +337,9 @@ function figures_(rows){
   const all = rows || counted_(), own = all.filter(r => r.pub > 0), paid = money_().by, ok = {}; all.forEach(r => { ok[r.id] = r.okAt ? 2 : 1; });
   const payers = own.filter(r => paid[r.id] && paid[r.id].own > 0), src = read_('Sources', SH).rows.filter(s => ok[s.pledgeId] && (Number(s.amount) < big || ok[s.pledgeId] === 2));
   const wait = own.filter(r => r.kind === 'khums' || r.passport !== 'Indian'), loan = own.filter(r => r.kind === 'loan'), show = own.length >= MIN_GROUP;
+  const asks = new Set(src.map(x => x.pledgeId)).size;
   const cut = (keys, f) => show ? safe_(keys.map(k => { const q = own.filter(r => f(r) === k); return { k: k, n: q.length, a: sum(q) }; })) : [];
-  return { mode: mode_(), total: show ? sum(own) : null, paid: five(payers.length, payers.reduce((t, r) => t + paid[r.id].own, 0)), via: five(new Set(src.map(x => x.pledgeId)).size, src.reduce((t, x) => t + Number(x.amount), 0)),
+  return { mode: mode_(), total: show ? sum(own) : null, paid: five(payers.length, payers.reduce((t, r) => t + paid[r.id].own, 0)), via: five(asks, src.reduce((t, x) => t + Number(x.amount), 0)), ownN: show ? own.length : null, viaN: five(asks, asks),
     waiting: five(wait.length, sum(wait)), loans: five(loan.length, sum(loan)),
     years: cut(['Before 2028','2028 or later'], r => String(r.start) < '2028' ? 'Before 2028' : '2028 or later'), ages: cut(AGES, r => r.age) };
 }
