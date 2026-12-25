@@ -9,7 +9,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const ym = k => Math.floor(k / 12) + '-' + String(k % 12 + 1).padStart(2, '0'), mk = s => +s.slice(0, 4) * 12 + +s.slice(5, 7) - 1;   // months as "2027-03" and as a running count
 const mName = s => MON[+s.slice(5, 7) - 1] + ' ' + s.slice(0, 4);
 const nowK = () => { const d = new Date(Date.now() + 19800000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
-const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('test-' + k)); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('test-' + k) : localStorage.setItem('test-' + k, JSON.stringify(v)); } catch (e) {} } };
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /** Plain-text POST and simple GET, so Apps Script needs no preflight. Always resolves; {error:'net'} when nothing came back. */
